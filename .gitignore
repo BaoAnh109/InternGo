@@ -1,0 +1,40 @@
+# Local secrets and generated tool output
+.env
+.env.*
+!.env.example
+!.env.*.example
+.superpowers/
+.tmp/
+
+# Node / TypeScript
+backend/node_modules/
+backend/dist/
+backend/coverage/
+backend/.prisma/
+backend/.cache/
+backend/.tmp/
+backend/src/generated/
+backend/prisma/migrations/**/migration_lock.toml.tmp
+
+# Flutter / Dart / Android
+mobile/.dart_tool/
+mobile/.tmp/
+mobile/.flutter-plugins
+mobile/.flutter-plugins-dependencies
+mobile/.packages
+mobile/build/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/android/key.properties
+mobile/android/app/*.jks
+mobile/android/app/*.keystore
+mobile/.idea/
+mobile/.metadata
+mobile/*.iml
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+Desktop.ini
