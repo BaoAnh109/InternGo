@@ -1,0 +1,269 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/config/build_environment.dart';
+import '../features/auth/auth_models.dart';
+import '../features/auth/auth_providers.dart';
+import '../features/auth/auth_route_policy.dart';
+import '../features/auth/auth_screens.dart';
+import '../features/diagnostics/diagnostic_screen.dart';
+import '../features/jobs/candidate_jobs_screen.dart';
+import '../features/chat/conversation_list_screen.dart';
+import '../features/chat/chat_thread_screen.dart';
+import '../features/notifications/notifications_screen.dart';
+import '../features/reports/report_screens.dart';
+import '../features/profile/candidate_profile_screen.dart';
+import '../features/company/company_screens.dart';
+import '../features/jobs/recruiter_job_screens.dart';
+import '../features/applications/application_screens.dart';
+import '../features/applications/application_pdf_viewer.dart';
+import '../features/interviews/interview_screens.dart';
+import '../features/admin/admin_audit_screen.dart';
+import 'theme.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefreshNotifier();
+  ref.listen(firebaseUserProvider, (previous, next) => refresh.refresh());
+  ref.listen(authSessionProvider, (previous, next) => refresh.refresh());
+  ref.listen(
+    firebaseClientConfiguredProvider,
+    (previous, next) => refresh.refresh(),
+  );
+  ref.listen(
+    firebaseInitializationFailedProvider,
+    (previous, next) => refresh.refresh(),
+  );
+
+  final router = GoRouter(
+    initialLocation: '/',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final firebaseUser = ref.read(firebaseUserProvider);
+      final session = ref.read(authSessionProvider);
+      return authRouteRedirect(
+        location: state.matchedLocation,
+        firebaseConfigured: ref.read(firebaseClientConfiguredProvider),
+        initializationFailed: ref.read(firebaseInitializationFailedProvider),
+        firebaseLoading: firebaseUser.isLoading,
+        firebaseFailed: firebaseUser.hasError,
+        authenticated: firebaseUser.asData?.value != null,
+        accountLoading: session.isLoading,
+        accountFailed: session.hasError,
+        account: session.asData?.value,
+      );
+    },
+    routes: [
+      GoRoute(path: '/', builder: (context, state) => const AppEntryScreen()),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const SignInScreen(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (context, state) => const SignUpScreen(),
+      ),
+      GoRoute(
+        path: '/reset-password',
+        builder: (context, state) => const PasswordResetScreen(),
+      ),
+      GoRoute(
+        path: '/auth-error',
+        builder: (context, state) => const AuthErrorScreen(),
+      ),
+      GoRoute(
+        path: UserRole.candidate.homePath,
+        builder: (context, state) => const CandidateJobsScreen(),
+      ),
+      GoRoute(
+        path: '/candidate/profile',
+        builder: (context, state) => const CandidateProfileScreen(),
+      ),
+      GoRoute(
+        path: '/candidate/jobs/:jobId',
+        builder: (context, state) => CandidateJobDetailScreen(
+          jobId: state.pathParameters['jobId']!,
+          wasSaved: state.extra == true,
+        ),
+      ),
+      GoRoute(
+        path: '/candidate/jobs/:jobId/apply',
+        builder: (context, state) =>
+            ApplyToJobScreen(jobId: state.pathParameters['jobId']!),
+      ),
+      GoRoute(
+        path: '/candidate/applications',
+        builder: (context, state) =>
+            const ApplicationsScreen(role: UserRole.candidate),
+      ),
+      GoRoute(
+        path: '/candidate/applications/:applicationId',
+        builder: (context, state) => ApplicationDetailScreen(
+          applicationId: state.pathParameters['applicationId']!,
+          role: UserRole.candidate,
+        ),
+      ),
+      GoRoute(
+        path: '/candidate/applications/:applicationId/snapshot/:fileId',
+        builder: (context, state) => ApplicationSnapshotPdfScreen(
+          fileId: state.pathParameters['fileId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/candidate/interviews',
+        builder: (context, state) =>
+            const InterviewsScreen(role: UserRole.candidate),
+      ),
+      GoRoute(
+        path: '/candidate/interviews/:interviewId',
+        builder: (context, state) => InterviewDetailScreen(
+          interviewId: state.pathParameters['interviewId']!,
+          role: UserRole.candidate,
+        ),
+      ),
+      GoRoute(
+        path: '/candidate/jobs/:jobId/chat',
+        builder: (context, state) =>
+            ChatThreadScreen(jobId: state.pathParameters['jobId']!),
+      ),
+      GoRoute(
+        path: '/candidate/jobs/:jobId/report',
+        builder: (context, state) =>
+            SubmitReportScreen(jobId: state.pathParameters['jobId']!),
+      ),
+      GoRoute(
+        path: '/candidate/jobs/reports',
+        builder: (context, state) => const MyReportsScreen(),
+      ),
+      GoRoute(
+        path: '/conversations',
+        builder: (context, state) => const ConversationListScreen(),
+      ),
+      GoRoute(
+        path: '/conversations/:conversationId',
+        builder: (context, state) => ChatThreadScreen(
+          conversationId: state.pathParameters['conversationId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: UserRole.recruiter.homePath,
+        builder: (context, state) =>
+            const RoleHomeScreen(role: UserRole.recruiter),
+      ),
+      GoRoute(
+        path: '/recruiter/company',
+        builder: (context, state) => const CompanyManagementScreen(),
+      ),
+      GoRoute(
+        path: '/recruiter/company/:companyId/notices',
+        builder: (context, state) => CompanyModerationNoticesScreen(
+          companyId: state.pathParameters['companyId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/recruiter/jobs',
+        builder: (context, state) => const RecruiterJobsScreen(),
+      ),
+      GoRoute(
+        path: '/recruiter/companies/:companyId/jobs/new',
+        builder: (context, state) => RecruiterJobEditorScreen(
+          companyId: state.pathParameters['companyId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/recruiter/jobs/:jobId/edit',
+        builder: (context, state) =>
+            RecruiterJobEditorScreen(jobId: state.pathParameters['jobId']!),
+      ),
+      GoRoute(
+        path: '/recruiter/applications',
+        builder: (context, state) =>
+            const ApplicationsScreen(role: UserRole.recruiter),
+      ),
+      GoRoute(
+        path: '/recruiter/applications/:applicationId',
+        builder: (context, state) => ApplicationDetailScreen(
+          applicationId: state.pathParameters['applicationId']!,
+          role: UserRole.recruiter,
+        ),
+      ),
+      GoRoute(
+        path: '/recruiter/applications/:applicationId/snapshot/:fileId',
+        builder: (context, state) => ApplicationSnapshotPdfScreen(
+          fileId: state.pathParameters['fileId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/recruiter/applications/:applicationId/interviews/new',
+        builder: (context, state) => ScheduleInterviewScreen(
+          applicationId: state.pathParameters['applicationId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/recruiter/interviews',
+        builder: (context, state) =>
+            const InterviewsScreen(role: UserRole.recruiter),
+      ),
+      GoRoute(
+        path: '/recruiter/interviews/:interviewId',
+        builder: (context, state) => InterviewDetailScreen(
+          interviewId: state.pathParameters['interviewId']!,
+          role: UserRole.recruiter,
+        ),
+      ),
+      GoRoute(
+        path: UserRole.admin.homePath,
+        builder: (context, state) => const RoleHomeScreen(role: UserRole.admin),
+      ),
+      GoRoute(
+        path: '/admin/reports',
+        builder: (context, state) => const AdminReportsScreen(),
+      ),
+      GoRoute(
+        path: '/admin/reports/:reportId/conversations/:conversationId',
+        builder: (context, state) => AdminCaseConversationScreen(
+          caseId: state.pathParameters['reportId']!,
+          conversationId: state.pathParameters['conversationId']!,
+          supportReason: state.extra as String? ?? '',
+        ),
+      ),
+      GoRoute(
+        path: '/admin/reports/:reportId',
+        builder: (context, state) => AdminReportDetailScreen(
+          reportId: state.pathParameters['reportId']!,
+        ),
+      ),
+      GoRoute(
+        path: '/admin/audit-logs',
+        builder: (context, state) => const AdminAuditScreen(),
+      ),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
+});
+
+class _RouterRefreshNotifier extends ChangeNotifier {
+  void refresh() => notifyListeners();
+}
+
+class MyApp extends ConsumerWidget {
+  const MyApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
+      title: 'InternGo',
+      theme: InternGoTheme.light,
+      routerConfig: ref.watch(appRouterProvider),
+      debugShowCheckedModeBanner: false,
+    );
+  }
+}

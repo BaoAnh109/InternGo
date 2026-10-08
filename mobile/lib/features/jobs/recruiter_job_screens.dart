@@ -1,0 +1,656 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/network/api_client.dart';
+import '../auth/auth_providers.dart';
+import '../company/company_providers.dart';
+import 'jobs_providers.dart';
+import 'recruiter_job_model.dart';
+
+class RecruiterJobsScreen extends ConsumerStatefulWidget {
+  const RecruiterJobsScreen({super.key});
+
+  @override
+  ConsumerState<RecruiterJobsScreen> createState() =>
+      _RecruiterJobsScreenState();
+}
+
+class _RecruiterJobsScreenState extends ConsumerState<RecruiterJobsScreen> {
+  List<Map<String, dynamic>> _companies = const [];
+  List<RecruiterJobModel> _jobs = const [];
+  String? _companyId;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<String> _token() async {
+    final user = await ref.read(firebaseUserProvider.future);
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return token;
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final token = await _token();
+      final companies = await ref
+          .read(companyRepositoryProvider)
+          .mine(token: token);
+      final selected =
+          _companyId != null &&
+              companies.any((item) => item['id'] == _companyId)
+          ? _companyId
+          : companies.firstOrNull?['id'] as String?;
+      final jobs = selected == null
+          ? const <RecruiterJobModel>[]
+          : (await ref
+                    .read(jobsRepositoryProvider)
+                    .companyJobs(token: token, companyId: selected))
+                .items
+                .map(RecruiterJobModel.fromJson)
+                .toList(growable: false);
+      if (!mounted) return;
+      setState(() {
+        _companies = companies;
+        _companyId = selected;
+        _jobs = jobs;
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error is ApiFailure
+            ? error.message
+            : 'Không tải được tin tuyển dụng.';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _selectCompany(String? id) async {
+    if (id == null) return;
+    setState(() {
+      _companyId = id;
+      _loading = true;
+    });
+    await _load();
+  }
+
+  Future<void> _transition(RecruiterJobModel job, String action) async {
+    try {
+      await ref
+          .read(jobsRepositoryProvider)
+          .transitionLifecycle(
+            token: await _token(),
+            jobId: job.id,
+            action: action,
+          );
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is ApiFailure
+          ? error.message
+          : 'Không thể cập nhật trạng thái tin.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Tin tuyển dụng'),
+      actions: [
+        IconButton(
+          onPressed: _load,
+          icon: const Icon(Icons.refresh),
+          tooltip: 'Tải lại',
+        ),
+      ],
+    ),
+    floatingActionButton: _companyId == null
+        ? null
+        : FloatingActionButton.extended(
+            onPressed: () =>
+                context.push('/recruiter/companies/$_companyId/jobs/new'),
+            icon: const Icon(Icons.add),
+            label: const Text('Tạo tin'),
+          ),
+    body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _error != null && _companies.isEmpty
+        ? _JobManagementMessage(message: _error!, onRetry: _load)
+        : _companies.isEmpty
+        ? _JobManagementMessage(
+            message: 'Tạo hồ sơ công ty trước khi đăng tin tuyển dụng.',
+            action: FilledButton(
+              onPressed: () => context.push('/recruiter/company'),
+              child: const Text('Tạo hồ sơ công ty'),
+            ),
+          )
+        : RefreshIndicator(
+            onRefresh: () async => _load(),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+              children: [
+                if (_companies.length > 1)
+                  DropdownButtonFormField<String>(
+                    initialValue: _companyId,
+                    decoration: const InputDecoration(labelText: 'Công ty'),
+                    items: _companies
+                        .map(
+                          (company) => DropdownMenuItem(
+                            value: company['id'] as String,
+                            child: Text(
+                              company['name'] as String? ?? 'Công ty',
+                            ),
+                          ),
+                        )
+                        .toList(growable: false),
+                    onChanged: _selectCompany,
+                  ),
+                const SizedBox(height: 12),
+                if (_error != null)
+                  Text(
+                    _error!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                if (_jobs.isEmpty)
+                  const _JobManagementMessage(
+                    message: 'Công ty này chưa có tin tuyển dụng.',
+                  ),
+                for (final job in _jobs)
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(
+                              job.title.isEmpty
+                                  ? 'Bản nháp chưa đặt tiêu đề'
+                                  : job.title,
+                            ),
+                            subtitle: Text(
+                              '${job.statusLabel} · ${job.moderationStatus == 'HIDDEN' ? 'Đang bị ẩn' : 'Bình thường'}\nHạn: ${_date(job.applicationDeadline)}',
+                            ),
+                            isThreeLine: true,
+                            onTap: () =>
+                                context.push('/recruiter/jobs/${job.id}/edit'),
+                            trailing: const Icon(Icons.edit_outlined),
+                          ),
+                          if (job.status == 'DRAFT')
+                            OutlinedButton.icon(
+                              onPressed: () => context.push(
+                                '/recruiter/jobs/${job.id}/edit',
+                              ),
+                              icon: const Icon(Icons.publish_outlined),
+                              label: const Text('Hoàn thiện và đăng'),
+                            ),
+                          if (job.moderationStatus == 'NORMAL' &&
+                              (job.status == 'ACTIVE' ||
+                                  job.status == 'PAUSED'))
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                if (job.status == 'ACTIVE')
+                                  OutlinedButton(
+                                    onPressed: () => _transition(job, 'PAUSE'),
+                                    child: const Text('Tạm dừng'),
+                                  ),
+                                if (job.status == 'PAUSED')
+                                  OutlinedButton(
+                                    onPressed: () => _transition(job, 'RESUME'),
+                                    child: const Text('Đăng lại'),
+                                  ),
+                                OutlinedButton(
+                                  onPressed: () => _transition(job, 'CLOSE'),
+                                  child: const Text('Đóng tin'),
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+  );
+}
+
+class RecruiterJobEditorScreen extends ConsumerStatefulWidget {
+  const RecruiterJobEditorScreen({this.companyId, this.jobId, super.key});
+  final String? companyId;
+  final String? jobId;
+
+  @override
+  ConsumerState<RecruiterJobEditorScreen> createState() =>
+      _RecruiterJobEditorScreenState();
+}
+
+class _RecruiterJobEditorScreenState
+    extends ConsumerState<RecruiterJobEditorScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  final _requirements = TextEditingController();
+  final _benefits = TextEditingController();
+  final _location = TextEditingController();
+  Map<String, dynamic> _catalogs = const {};
+  List<Map<String, dynamic>> _skills = const [];
+  Set<String> _selectedSkills = {};
+  RecruiterJobModel? _job;
+  String? _jobType;
+  String? _workMode;
+  String? _education;
+  DateTime? _deadline;
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    _requirements.dispose();
+    _benefits.dispose();
+    _location.dispose();
+    super.dispose();
+  }
+
+  Future<String> _token() async {
+    final user = await ref.read(firebaseUserProvider.future);
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return token;
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    try {
+      final token = await _token();
+      final repository = ref.read(jobsRepositoryProvider);
+      final results = await Future.wait([
+        repository.catalogs(token: token),
+        repository.skills(token: token),
+      ]);
+      final catalogs = results[0] as Map<String, dynamic>;
+      final skills = results[1] as List<Map<String, dynamic>>;
+      Map<String, dynamic>? detail;
+      if (widget.jobId != null) {
+        detail = await repository.ownedDetail(
+          token: token,
+          jobId: widget.jobId!,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _catalogs = catalogs;
+        _skills = skills;
+        if (detail != null) {
+          _job = RecruiterJobModel.fromJson(detail);
+          _title.text = detail['title'] as String? ?? '';
+          _description.text = detail['description'] as String? ?? '';
+          _requirements.text = detail['requirements'] as String? ?? '';
+          _benefits.text = detail['benefits'] as String? ?? '';
+          _location.text = detail['location'] as String? ?? '';
+          _jobType = detail['jobTypeKey'] as String?;
+          _workMode = detail['workModeKey'] as String?;
+          _education = detail['educationRequirementKey'] as String?;
+          _deadline = DateTime.parse(detail['applicationDeadline'] as String)
+              .toLocal();
+          _selectedSkills = (detail['skillIds'] as List? ?? const [])
+              .whereType<String>()
+              .toSet();
+        }
+        _error = null;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error is ApiFailure
+            ? error.message
+            : 'Không tải được tin tuyển dụng.';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _chooseDeadline() async {
+    final chosen = await showDatePicker(
+      context: context,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 730)),
+      initialDate: _deadline ?? DateTime.now().add(const Duration(days: 30)),
+    );
+    if (chosen != null) {
+      setState(
+        () =>
+            _deadline = DateTime(chosen.year, chosen.month, chosen.day, 23, 59),
+      );
+    }
+  }
+
+  Map<String, Object?> _body({required bool creating}) => {
+    if (creating) 'companyId': widget.companyId,
+    'title': _title.text.trim(),
+    'description': _description.text.trim(),
+    'requirements': _requirements.text.trim(),
+    'benefits': _nullable(_benefits.text),
+    'location': _nullable(_location.text),
+    'jobTypeKey': _jobType,
+    'workModeKey': _workMode,
+    'educationRequirementKey': _education,
+    'skillIds': _selectedSkills.toList(growable: false),
+    if (creating || _deadline != null)
+      'applicationDeadline': _deadline?.toUtc().toIso8601String(),
+  };
+
+  Future<void> _save() async {
+    if (_deadline == null) {
+      setState(() => _error = 'Chọn hạn ứng tuyển cho bản nháp.');
+      return;
+    }
+    if (!_formKey.currentState!.validate()) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final repository = ref.read(jobsRepositoryProvider);
+      final token = await _token();
+      final creating = _job == null;
+      final saved = creating
+          ? await repository.createDraft(
+              token: token,
+              body: _body(creating: true),
+            )
+          : await repository.updateOwnedJob(
+              token: token,
+              jobId: _job!.id,
+              body: _body(creating: false),
+            );
+      if (!mounted) return;
+      setState(() => _job = RecruiterJobModel.fromJson(saved));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã lưu bản nháp tin tuyển dụng.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _error = error is ApiFailure
+            ? error.message
+            : 'Chưa lưu được tin tuyển dụng.',
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _publish() async {
+    if (_job == null) {
+      await _save();
+      if (_job == null) return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final result = await ref
+          .read(jobsRepositoryProvider)
+          .publish(token: await _token(), jobId: _job!.id);
+      if (!mounted) return;
+      setState(() => _job = RecruiterJobModel.fromJson(result));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Tin đã được đăng.')));
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _error = error is ApiFailure
+            ? error.message
+            : 'Chưa đăng được tin. Kiểm tra các trường bắt buộc.',
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canPublish = _job == null || _job!.status == 'DRAFT';
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_job == null ? 'Tạo bản nháp' : 'Chỉnh sửa tin'),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  if (_job != null)
+                    ListTile(
+                      title: Text(_job!.statusLabel),
+                      subtitle: Text(
+                        _job!.moderationStatus == 'HIDDEN'
+                            ? 'Tin đang bị ẩn'
+                            : 'Trạng thái kiểm duyệt bình thường',
+                      ),
+                    ),
+                  TextFormField(
+                    controller: _title,
+                    decoration: const InputDecoration(labelText: 'Tiêu đề'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Nhập tiêu đề trước khi đăng.'
+                        : null,
+                  ),
+                  _catalogDropdown(
+                    'jobTypes',
+                    _jobType,
+                    'Loại công việc',
+                    (value) => setState(() => _jobType = value),
+                  ),
+                  _catalogDropdown(
+                    'workModes',
+                    _workMode,
+                    'Hình thức làm việc',
+                    (value) => setState(() => _workMode = value),
+                  ),
+                  _catalogDropdown(
+                    'educationLevels',
+                    _education,
+                    'Trình độ học vấn (không bắt buộc)',
+                    (value) => setState(() => _education = value),
+                    nullable: true,
+                  ),
+                  TextFormField(
+                    controller: _location,
+                    decoration: const InputDecoration(labelText: 'Địa điểm'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Địa điểm cần có trước khi đăng.'
+                        : null,
+                  ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Hạn ứng tuyển'),
+                    subtitle: Text(
+                      _deadline == null ? 'Chưa chọn ngày' : _date(_deadline!),
+                    ),
+                    trailing: const Icon(Icons.calendar_month_outlined),
+                    onTap: _chooseDeadline,
+                  ),
+                  TextFormField(
+                    controller: _description,
+                    minLines: 4,
+                    maxLines: 8,
+                    decoration: const InputDecoration(
+                      labelText: 'Mô tả công việc',
+                    ),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Mô tả cần có trước khi đăng.'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: _requirements,
+                    minLines: 3,
+                    maxLines: 8,
+                    decoration: const InputDecoration(labelText: 'Yêu cầu'),
+                    validator: (value) => value == null || value.trim().isEmpty
+                        ? 'Yêu cầu cần có trước khi đăng.'
+                        : null,
+                  ),
+                  TextFormField(
+                    controller: _benefits,
+                    minLines: 2,
+                    maxLines: 5,
+                    decoration: const InputDecoration(
+                      labelText: 'Quyền lợi (không bắt buộc)',
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Kỹ năng yêu cầu',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: _skills
+                        .map((skill) {
+                          final id = skill['id'] as String;
+                          return FilterChip(
+                            label: Text(skill['name'] as String? ?? id),
+                            selected: _selectedSkills.contains(id),
+                            onSelected: (selected) => setState(
+                              () => selected
+                                  ? _selectedSkills.add(id)
+                                  : _selectedSkills.remove(id),
+                            ),
+                          );
+                        })
+                        .toList(growable: false),
+                  ),
+                  if (_skills.isEmpty)
+                    const Text('Danh mục kỹ năng chưa được cấu hình.'),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        _error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Đang lưu…' : 'Lưu bản nháp'),
+                  ),
+                  if (canPublish)
+                    OutlinedButton.icon(
+                      onPressed: _saving ? null : _publish,
+                      icon: const Icon(Icons.publish_outlined),
+                      label: const Text('Đăng tin'),
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
+
+  Widget _catalogDropdown(
+    String key,
+    String? value,
+    String label,
+    ValueChanged<String?> onChanged, {
+    bool nullable = false,
+  }) {
+    final options = (_catalogs[key] as List? ?? const [])
+        .whereType<Map>()
+        .toList();
+    if (value != null && !options.any((item) => item['key'] == value)) {
+      options.add({'key': value, 'label': value});
+    }
+    if (options.isEmpty) return const SizedBox.shrink();
+    return DropdownButtonFormField<String?>(
+      initialValue: value,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        if (nullable)
+          const DropdownMenuItem<String?>(
+            value: null,
+            child: Text('Chưa chọn'),
+          ),
+        ...options.map(
+          (item) => DropdownMenuItem<String?>(
+            value: item['key'] as String,
+            child: Text(item['label'] as String? ?? item['key'] as String),
+          ),
+        ),
+      ],
+      onChanged: onChanged,
+    );
+  }
+}
+
+class _JobManagementMessage extends StatelessWidget {
+  const _JobManagementMessage({
+    required this.message,
+    this.onRetry,
+    this.action,
+  });
+  final String message;
+  final VoidCallback? onRetry;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(message, textAlign: TextAlign.center),
+          if (action != null) ...[const SizedBox(height: 12), action!],
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton(onPressed: onRetry, child: const Text('Thử lại')),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+String _date(DateTime value) =>
+    '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+Object? _nullable(String value) => value.trim().isEmpty ? null : value.trim();
