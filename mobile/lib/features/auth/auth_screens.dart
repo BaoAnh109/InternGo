@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_navigation_bar.dart';
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'auth_models.dart';
 import 'auth_providers.dart';
@@ -499,10 +501,93 @@ class RoleHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(authSessionProvider).asData?.value;
+    final displayName = account?.displayName.trim();
+    final greetingName = displayName == null || displayName.isEmpty
+        ? 'bạn'
+        : displayName;
     final title = switch (role) {
       UserRole.candidate => 'Khám phá cơ hội thực tập',
       UserRole.recruiter => 'Quản lý tuyển dụng',
       UserRole.admin => 'Quản trị InternGo',
+    };
+    final subtitle = switch (role) {
+      UserRole.candidate => 'Tìm cơ hội thực tập phù hợp với bạn.',
+      UserRole.recruiter => 'Đăng tin, theo dõi hồ sơ và kết nối với ứng viên.',
+      UserRole.admin => 'Các tác vụ quản trị được ghi nhận trong nhật ký.',
+    };
+    final actions = switch (role) {
+      UserRole.candidate => const <_RoleHomeAction>[
+        _RoleHomeAction(
+          title: 'Khám phá việc làm',
+          subtitle: 'Tìm cơ hội mới',
+          icon: Icons.search,
+          location: '/candidate',
+        ),
+        _RoleHomeAction(
+          title: 'Đơn ứng tuyển',
+          subtitle: 'Theo dõi hồ sơ',
+          icon: Icons.description_outlined,
+          location: '/candidate/applications',
+        ),
+        _RoleHomeAction(
+          title: 'Tin nhắn',
+          subtitle: 'Trao đổi với công ty',
+          icon: Icons.chat_bubble_outline,
+          location: '/conversations',
+        ),
+        _RoleHomeAction(
+          title: 'Hồ sơ của tôi',
+          subtitle: 'Cập nhật thông tin',
+          icon: Icons.person_outline,
+          location: '/candidate/profile',
+        ),
+      ],
+      UserRole.recruiter => const <_RoleHomeAction>[
+        _RoleHomeAction(
+          title: 'Tin tuyển dụng',
+          subtitle: 'Tạo và quản lý tin',
+          icon: Icons.work_outline,
+          location: '/recruiter/jobs',
+        ),
+        _RoleHomeAction(
+          title: 'Hồ sơ ứng viên',
+          subtitle: 'Xem và xử lý hồ sơ',
+          icon: Icons.people_outline,
+          location: '/recruiter/applications',
+        ),
+        _RoleHomeAction(
+          title: 'Lịch phỏng vấn',
+          subtitle: 'Theo dõi lịch hẹn',
+          icon: Icons.event_outlined,
+          location: '/recruiter/interviews',
+        ),
+        _RoleHomeAction(
+          title: 'Hồ sơ công ty',
+          subtitle: 'Cập nhật thông tin',
+          icon: Icons.business_outlined,
+          location: '/recruiter/company',
+        ),
+        _RoleHomeAction(
+          title: 'Tin nhắn',
+          subtitle: 'Trao đổi với ứng viên',
+          icon: Icons.chat_bubble_outline,
+          location: '/conversations',
+        ),
+      ],
+      UserRole.admin => const <_RoleHomeAction>[
+        _RoleHomeAction(
+          title: 'Hàng đợi báo cáo',
+          subtitle: 'Xem báo cáo cần xử lý',
+          icon: Icons.flag_outlined,
+          location: '/admin/reports',
+        ),
+        _RoleHomeAction(
+          title: 'Nhật ký kiểm toán',
+          subtitle: 'Theo dõi thao tác quản trị',
+          icon: Icons.fact_check_outlined,
+          location: '/admin/audit-logs',
+        ),
+      ],
     };
     return Scaffold(
       appBar: AppBar(
@@ -530,70 +615,193 @@ class RoleHomeScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.work_outline, size: 52),
-                const SizedBox(height: 20),
-                Text(
-                  'Xin chào, ${account?.displayName ?? ''}',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                Text(title, textAlign: TextAlign.center),
-                const SizedBox(height: 16),
-                const Text('Các chức năng tuyển dụng sẽ xuất hiện tại đây.'),
-                if (role == UserRole.admin) ...[
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: () => context.push('/admin/reports'),
-                    icon: const Icon(Icons.flag_outlined),
-                    label: const Text('Hàng đợi báo cáo'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/admin/audit-logs'),
-                    icon: const Icon(Icons.fact_check_outlined),
-                    label: const Text('Nhật ký kiểm toán'),
-                  ),
-                ],
-                if (role == UserRole.recruiter) ...[
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: () => context.push('/recruiter/jobs'),
-                    icon: const Icon(Icons.work_outline),
-                    label: const Text('Quản lý tin tuyển dụng'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/conversations'),
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('Tin nhắn'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/recruiter/company'),
-                    icon: const Icon(Icons.business_outlined),
-                    label: const Text('Hồ sơ công ty'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/recruiter/applications'),
-                    icon: const Icon(Icons.assignment_ind_outlined),
-                    label: const Text('Hồ sơ ứng viên'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: () => context.push('/recruiter/interviews'),
-                    icon: const Icon(Icons.calendar_month_outlined),
-                    label: const Text('Lịch phỏng vấn'),
-                  ),
-                ],
-              ],
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            _RoleWelcomeCard(
+              greetingName: greetingName,
+              title: title,
+              subtitle: subtitle,
+              role: role,
             ),
-          ),
+            const SizedBox(height: 24),
+            Text('Lối tắt', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              'Chọn khu vực bạn muốn mở',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 14),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = constraints.maxWidth < 350 ? 1 : 2;
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: columns == 1 ? 2.8 : 1.28,
+                  ),
+                  itemCount: actions.length,
+                  itemBuilder: (context, index) => _RoleHomeActionCard(
+                    action: actions[index],
+                    onTap: () => context.push(actions[index].location),
+                  ),
+                );
+              },
+            ),
+          ],
         ),
       ),
+      bottomNavigationBar: role == UserRole.recruiter
+          ? const InternGoNavigationBar(
+              role: UserRole.recruiter,
+              selectedIndex: 0,
+            )
+          : null,
     );
   }
+}
+
+class _RoleWelcomeCard extends StatelessWidget {
+  const _RoleWelcomeCard({
+    required this.greetingName,
+    required this.title,
+    required this.subtitle,
+    required this.role,
+  });
+
+  final String greetingName;
+  final String title;
+  final String subtitle;
+  final UserRole role;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [InternGoTheme.primary, InternGoTheme.primaryDeep],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'XIN CHÀO, ${greetingName.toUpperCase()}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFFD6E4FF),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.6,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(color: Colors.white, fontSize: 21, height: 1.3),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: const Color(0xFFEAF1FF), height: 1.45),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(18),
+          ),
+          child: Icon(
+            switch (role) {
+              UserRole.candidate => Icons.work_outline,
+              UserRole.recruiter => Icons.space_dashboard_outlined,
+              UserRole.admin => Icons.admin_panel_settings_outlined,
+            },
+            color: Colors.white,
+            size: 28,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _RoleHomeAction {
+  const _RoleHomeAction({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.location,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final String location;
+}
+
+class _RoleHomeActionCard extends StatelessWidget {
+  const _RoleHomeActionCard({required this.action, required this.onTap});
+
+  final _RoleHomeAction action;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: InternGoTheme.primarySurface,
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Icon(action.icon, color: InternGoTheme.primary, size: 21),
+            ),
+            const Spacer(),
+            Text(
+              action.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 2),
+            Text(
+              action.subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class AuthScaffold extends StatelessWidget {
@@ -613,23 +821,75 @@ class AuthScaffold extends StatelessWidget {
     body: SafeArea(
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Icon(Icons.work_outline, size: 48),
-                const SizedBox(height: 20),
+                Center(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 52,
+                        height: 52,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              InternGoTheme.primary,
+                              InternGoTheme.primaryDeep,
+                            ],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(17),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x22155EEF),
+                              blurRadius: 16,
+                              offset: Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        child: const Text(
+                          'N',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 29,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        'InternGo',
+                        style: Theme.of(context).textTheme.titleLarge
+                            ?.copyWith(color: InternGoTheme.navy, fontSize: 23),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
                 Text(
                   title,
                   style: Theme.of(context).textTheme.headlineMedium,
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                Text(subtitle, textAlign: TextAlign.center),
-                const SizedBox(height: 28),
-                child,
+                Text(
+                  subtitle,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 24),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: child,
+                  ),
+                ),
               ],
             ),
           ),

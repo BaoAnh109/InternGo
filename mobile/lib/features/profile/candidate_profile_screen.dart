@@ -2,7 +2,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'profile_providers.dart';
 
@@ -531,6 +533,10 @@ class _CandidateProfileScreenState
               ],
             ),
           ),
+    bottomNavigationBar: const InternGoNavigationBar(
+      role: UserRole.candidate,
+      selectedIndex: 4,
+    ),
   );
 
   Widget _section(String title, List<Widget> children) => Card(

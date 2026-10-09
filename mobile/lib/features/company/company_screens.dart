@@ -3,7 +3,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'company_providers.dart';
 
@@ -444,6 +446,10 @@ class _CompanyManagementScreenState
                 ],
               ),
             ),
+      bottomNavigationBar: const InternGoNavigationBar(
+        role: UserRole.recruiter,
+        selectedIndex: 4,
+      ),
     );
   }
 }

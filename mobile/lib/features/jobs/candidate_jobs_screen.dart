@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_providers.dart';
+import '../auth/auth_models.dart';
 import 'job_models.dart';
 import 'jobs_providers.dart';
 
@@ -22,7 +24,9 @@ enum _CandidateJobsAction {
 }
 
 class CandidateJobsScreen extends ConsumerStatefulWidget {
-  const CandidateJobsScreen({super.key});
+  const CandidateJobsScreen({this.showSavedOnly = false, super.key});
+
+  final bool showSavedOnly;
 
   @override
   ConsumerState<CandidateJobsScreen> createState() =>
@@ -31,12 +35,13 @@ class CandidateJobsScreen extends ConsumerStatefulWidget {
 
 class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   final _searchController = TextEditingController();
-  _JobTab _tab = _JobTab.discover;
+  late _JobTab _tab;
   late Future<JobPageModel> _page;
 
   @override
   void initState() {
     super.initState();
+    _tab = widget.showSavedOnly ? _JobTab.saved : _JobTab.discover;
     _page = _load();
   }
 
@@ -81,7 +86,9 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Khám phá việc làm'),
+        title: Text(
+          _tab == _JobTab.saved ? 'Việc làm đã lưu' : 'Khám phá việc làm',
+        ),
         actions: [
           PopupMenuButton<_CandidateJobsAction>(
             tooltip: 'Các mục khác',
@@ -147,31 +154,33 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SegmentedButton<_JobTab>(
-                segments: const [
-                  ButtonSegment(
-                    value: _JobTab.discover,
-                    label: Text('Khám phá'),
-                    icon: Icon(Icons.search),
-                  ),
-                  ButtonSegment(
-                    value: _JobTab.recommended,
-                    label: Text('Gợi ý'),
-                    icon: Icon(Icons.auto_awesome_outlined),
-                  ),
-                  ButtonSegment(
-                    value: _JobTab.saved,
-                    label: Text('Đã lưu'),
-                    icon: Icon(Icons.bookmark_outline),
-                  ),
-                ],
-                selected: {_tab},
-                onSelectionChanged: (selection) => _changeTab(selection.first),
-                showSelectedIcon: false,
+            if (_tab != _JobTab.saved)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: _DiscoveryHero(),
               ),
-            ),
+            if (_tab != _JobTab.saved)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: SegmentedButton<_JobTab>(
+                  segments: const [
+                    ButtonSegment(
+                      value: _JobTab.discover,
+                      label: Text('Khám phá'),
+                      icon: Icon(Icons.search),
+                    ),
+                    ButtonSegment(
+                      value: _JobTab.recommended,
+                      label: Text('Gợi ý'),
+                      icon: Icon(Icons.auto_awesome_outlined),
+                    ),
+                  ],
+                  selected: {_tab},
+                  onSelectionChanged: (selection) =>
+                      _changeTab(selection.first),
+                  showSelectedIcon: false,
+                ),
+              ),
             if (_tab == _JobTab.discover)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -230,8 +239,75 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
           ],
         ),
       ),
+      bottomNavigationBar: InternGoNavigationBar(
+        role: UserRole.candidate,
+        selectedIndex: _tab == _JobTab.saved ? 1 : 0,
+      ),
     );
   }
+}
+
+class _DiscoveryHero extends StatelessWidget {
+  const _DiscoveryHero();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [InternGoTheme.primary, InternGoTheme.primaryDeep],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(22),
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'ĐÚNG VIỆC. ĐÚNG NGƯỜI.',
+                style: TextStyle(
+                  color: Color(0xFFD6E4FF),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.7,
+                ),
+              ),
+              const SizedBox(height: 7),
+              Text(
+                'Mở lối cho kỳ thực tập tiếp theo',
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: Colors.white, fontSize: 17, height: 1.35),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Khám phá cơ hội phù hợp với bạn.',
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: const Color(0xFFEAF1FF)),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(17),
+          ),
+          child: const Icon(
+            Icons.auto_awesome_outlined,
+            color: Colors.white,
+            size: 24,
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class CandidateJobDetailScreen extends ConsumerStatefulWidget {
@@ -444,63 +520,123 @@ class _JobCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              job.companyName,
-              style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(color: InternGoTheme.primary),
-            ),
-            const SizedBox(height: 6),
-            Text(job.title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  size: 18,
-                  color: InternGoTheme.secondaryText,
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: InternGoTheme.primarySurface,
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                  child: const Icon(
+                    Icons.business_outlined,
+                    color: InternGoTheme.primary,
+                  ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    job.location ?? 'Địa điểm linh hoạt',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                    job.companyName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge
+                        ?.copyWith(color: InternGoTheme.primary),
                   ),
+                ),
+                const Icon(
+                  Icons.chevron_right,
+                  color: InternGoTheme.secondaryText,
                 ),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Lương: ${job.salaryLabel}',
-              style: Theme.of(context).textTheme.bodyMedium,
+            const SizedBox(height: 12),
+            Text(job.title, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                _JobMetadata(
+                  icon: Icons.location_on_outlined,
+                  label: job.location ?? 'Địa điểm linh hoạt',
+                ),
+                _JobMetadata(
+                  icon: Icons.payments_outlined,
+                  label: job.salaryLabel,
+                ),
+              ],
             ),
             if (job.skills.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
+                runSpacing: 6,
                 children: job.skills
                     .take(4)
-                    .map(
-                      (skill) => Chip(
-                        label: Text(skill),
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    )
-                    .toList(),
+                    .map((skill) => Chip(label: Text(skill)))
+                    .toList(growable: false),
               ),
             ],
             if (job.matchReasons.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                job.matchReasons.first,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: InternGoTheme.success),
+              const SizedBox(height: 12),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF3),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle_outline,
+                      size: 17,
+                      color: InternGoTheme.success,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        job.matchReasons.first,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: InternGoTheme.success),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ],
         ),
       ),
     ),
+  );
+}
+
+class _JobMetadata extends StatelessWidget {
+  const _JobMetadata({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 16, color: InternGoTheme.secondaryText),
+      const SizedBox(width: 5),
+      Flexible(
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ),
+    ],
   );
 }
 
