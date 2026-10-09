@@ -10,6 +10,10 @@ These synthetic accounts are development-only. The seed creates or refreshes the
 
 The role shells and permissions come from PostgreSQL after the backend verifies the Firebase ID token. Flutter does not choose the account role. The Admin seed does not grant any Admin capability; `CAN_CREATE_ADMIN` remains explicitly assigned through the documented bootstrap/permission flow.
 
+## Acceptance data
+
+End-to-end acceptance accounts are created through the app against the local Firebase Emulator, separate from the three seeded demo identities. Use clearly synthetic names, contact details, education, and skills; do not put real personal data in local acceptance records. The 2026-10-09 Apply/review acceptance used a temporary Candidate account and a seeded Job, and the account is not part of `db:seed`. Its password is intentionally not recorded here. The temporary consent checkbox/version used by the local test is not approved policy; see BIZ-12 in `docs/open-items.md`.
+
 ## Create or refresh the accounts
 
 1. Start PostgreSQL.

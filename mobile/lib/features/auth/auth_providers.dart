@@ -23,6 +23,11 @@ final firebaseUserProvider = StreamProvider<firebase.User?>((ref) {
   return auth?.authStateChanges ?? Stream<firebase.User?>.value(null);
 });
 
+final firebaseIdTokenProvider = FutureProvider<String?>((ref) async {
+  final user = await ref.watch(firebaseUserProvider.future);
+  return user?.getIdToken();
+});
+
 final authSessionProvider = FutureProvider<AccountSession?>((ref) async {
   final user = await ref.watch(firebaseUserProvider.future);
   if (user == null) return null;

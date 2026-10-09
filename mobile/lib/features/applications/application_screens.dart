@@ -37,8 +37,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
   }
 
   Future<String> _token() async {
-    final user = await ref.read(firebaseUserProvider.future);
-    final token = await user?.getIdToken();
+    final token = await ref.read(firebaseIdTokenProvider.future);
     if (token == null || token.isEmpty) {
       throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
     }
@@ -202,8 +201,7 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
   }
 
   Future<String> _token() async {
-    final user = await ref.read(firebaseUserProvider.future);
-    final token = await user?.getIdToken();
+    final token = await ref.read(firebaseIdTokenProvider.future);
     if (token == null || token.isEmpty) {
       throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
     }
@@ -216,7 +214,11 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
               .list(token: await _token()))
           .items;
 
-  void _reload() => setState(() => _applications = _load());
+  void _reload() {
+    setState(() {
+      _applications = _load();
+    });
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -281,7 +283,10 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
                     '${item['companyName'] as String? ?? 'Công ty'} · ${_status(item['status'] as String? ?? '')}\n${_date(item['submittedAt'])}',
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.push(route),
+                  onTap: () async {
+                    await context.push(route);
+                    if (mounted) _reload();
+                  },
                 ),
               );
             },
@@ -321,8 +326,7 @@ class _ApplicationDetailScreenState
   }
 
   Future<String> _token() async {
-    final user = await ref.read(firebaseUserProvider.future);
-    final token = await user?.getIdToken();
+    final token = await ref.read(firebaseIdTokenProvider.future);
     if (token == null || token.isEmpty) {
       throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
     }

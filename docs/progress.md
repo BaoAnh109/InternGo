@@ -1,6 +1,6 @@
 # Implementation Progress
 
-Updated: 2026-10-08
+Updated: 2026-10-09
 
 ## Phase 0 — Requirements and design artifacts
 
@@ -17,7 +17,7 @@ Updated: 2026-10-08
 - Environment: ignored `.env` contains development-only database, Firebase emulator, catalog, and OTP settings; no production credentials are stored in the repository.
 - Firebase: Auth and Storage Emulator project `demo-interngo`; Candidate Android sign-in through Auth Emulator passed. Private CV/snapshot upload and authorized download were verified through the local Storage Emulator in the API acceptance flow.
 - Backend: Node/Express and Socket.IO run against PostgreSQL. Health and readiness endpoints returned HTTP 200 in the current session.
-- Android: the refreshed development APK is installed on `emulator-5554` (Android 14/API 34). Candidate Explore, sign-out, Recruiter sign-in and role home were verified; the emulator currently shows the Recruiter home.
+- Android: the fresh debug APK is installed and running on `emulator-5554` (Android 14/API 34). Candidate Apply, Recruiter review, Application status/history, and In-App status notification were exercised with synthetic acceptance data against local services.
 
 ## Phase 2 — Authentication and account security
 
@@ -43,13 +43,15 @@ Updated: 2026-10-08
 
 - Status: API and mobile list/detail flows are implemented; snapshot and review behavior passed local acceptance.
 - Backend validates eligibility and uniqueness, creates an immutable profile/file snapshot, PDF and history/notification/outbox effects, supports withdrawal and Recruiter decisions, and transitions `SUBMITTED → REVIEWING` on explicit Recruiter open.
-- Candidate Application list/detail/history and snapshot PDF were verified on Android. Recruiter Application detail displayed `REVIEWING` and its history.
-- The acceptance Application submission was created through the local API. Submitting a new Application directly through the Android UI remains to be verified.
+- Candidate Application submission, list/detail/history, and PDF snapshot rendering were verified on Android. The incomplete-consent request was rejected with Vietnamese guidance; the configured development consent was then accepted for this synthetic local test only. A second submission was rejected with “Bạn đã ứng tuyển công việc này.” and created no second Application.
+- Recruiter inbox showed `SUBMITTED` before opening detail. The first explicit detail open changed it to `REVIEWING`; reopening detail kept exactly two history rows (`SUBMITTED`, `REVIEWING`). Recruiter snapshot PDF opened on Android. The current API and a freshly created list screen show `REVIEWING`.
+- Acceptance IDs: Job `9f527d90-a8f0-4bb7-83e0-000000000002`; Application `d56e0065-d2c3-4ed3-a320-7e2f0e257202`. The Candidate, education, skill, and PDF contents were synthetic; PostgreSQL, Firebase Auth/Storage Emulator, and API were local. BIZ-12 consent text remains unapproved and open.
+- Regression fix verified: returning from a Recruiter detail triggers a list reload. The focused widget test proves a new list request occurs; the defect was caused by `_reload` passing a Future-returning expression to `setState`, which threw and left the previous Future visible. Full Flutter tests and the rebuilt APK pass.
 
 ## Phase 6 — Interviews and evaluation
 
 - Status: Domain/API flows and Candidate read/confirm screens work locally.
-- Candidate Interview list/detail and a confirmed Interview were verified on Android. Interview scheduling, attendance completion, Evaluation, and final Recruiter decisions are covered by backend implementation/tests but were not all exercised through Android UI.
+- Candidate Interview list/detail and a confirmed Interview were verified on Android in the earlier acceptance cycle. This cycle's direct Apply→review path is complete; Interview scheduling, candidate reschedule, attendance completion, Evaluation, and final Recruiter decisions remain the next Android acceptance milestone.
 - Keep BIZ-03, BIZ-04 and BIZ-13 open; do not invent transition or reason policy.
 
 ## Phase 7 — Chat and notifications
@@ -67,7 +69,7 @@ Updated: 2026-10-08
 ## Phase 9 — Security and verification
 
 - Latest backend verification: `npm run build` PASS; `npm test` PASS, 111/111 across 23 files; `npm run db:migrate:deploy` PASS with no pending migrations. API health and readiness PASS, HTTP 200. Deterministic development seed passed against the local database/emulators in the prior acceptance cycle.
-- Latest Flutter verification: `flutter analyze` PASS, no issues; `flutter test` PASS, 42/42; `flutter build apk --debug` PASS; `flutter run -d emulator-5554` PASS.
+- Current Flutter verification: `dart format .` PASS; `flutter analyze` PASS; `flutter test --no-pub` PASS, 43/43; `flutter build apk --debug` PASS; `.\scripts\run-android.ps1 -DeviceId emulator-5554` PASS. Backend build/tests and migration deploy also pass in this cycle.
 - The APK installed after Flutter removed an older emulator package whose signing key differed. This was an install-signature mismatch, not a build error.
 - Cold emulator startup emitted skipped-frame and graphics/plugin warnings. The app opened and became usable; cold-start performance should be measured again on a less-loaded emulator/device.
 - Initial `npm install` reported six audit advisories (2 moderate, 4 high); review and upgrade dependencies before release.
@@ -80,21 +82,19 @@ Updated: 2026-10-08
 
 ## Latest local acceptance record
 
-- `npm run build`: PASS.
-- `npm test`: PASS, 111/111 tests in 23 files.
-- `npm run db:migrate:deploy`: PASS in the current session, no pending migrations. `npm run db:seed`: PASS in the prior local acceptance cycle; the Android app currently reads the seeded records.
+- Backend: `npm run build` PASS; `npm test` PASS, 111/111 tests in 23 files; `npm run db:migrate:deploy` PASS with no pending migrations. `db:seed` was not rerun in this cycle so acceptance records remain intact.
 - `GET /api/health`: PASS, `{"status":"ok"}`; `GET /api/v1/health/ready`: PASS, HTTP 200.
 - `flutter analyze`: PASS, no issues.
-- `flutter test`: PASS, 42/42 tests, including title width at 390dp and all Candidate menu actions.
-- `flutter build apk --debug`: PASS; final APK: `mobile/build/app/outputs/flutter-apk/app-debug.apk` (245,014,229 bytes), installed over the existing debug app and opened on the emulator.
-- Android runtime acceptance: PASS; Candidate signed in, backend jobs displayed, full title visible, all eight menu actions accessible, notification inbox opened, Candidate signed out, and Recruiter signed in to the correct role home.
+- `flutter test --no-pub`: PASS, 43/43 tests, including title width at 390dp, Candidate menu actions, and Recruiter list refresh after detail pop.
+- `flutter build apk --debug`: PASS; APK `mobile/build/app/outputs/flutter-apk/app-debug.apk` (84,782,346 bytes), installed and run on the emulator.
+- Android runtime acceptance: PASS; Candidate submitted once through UI, saw `SUBMITTED` then `REVIEWING` and its two-row history, opened the PDF, saw the “Hồ sơ đang được xem xét” In-App notification; Recruiter list/detail/PDF and the single `SUBMITTED → REVIEWING` transition were verified. Android push permission was denied so this cycle tested In-App delivery; production FCM remains external.
 - Local API acceptance also passed for Candidate Apply/snapshot/report, Recruiter review/chat, Candidate Interview confirmation, Admin moderation/audit, and two-client Socket.IO persistence.
 
 ## Remaining work and next milestone
 
-1. Complete a direct Android Apply → Recruiter review → Interview scheduling/confirmation flow using isolated synthetic data so the existing demo Applications remain intact.
-2. Finish Admin Company Transfer and permission-management screens without creating an unapproved business capability taxonomy.
-3. Directly verify In-App notification navigation and remaining Candidate/Recruiter edit flows on Android.
+1. Review and commit/push the verified Application checkpoint to `develop`.
+2. Complete direct Android Interview scheduling, Candidate confirm/reschedule, Recruiter COMPLETED/NOT_HELD, Evaluation, HIRED/REJECTED, and notification acceptance on isolated records.
+3. Finish Admin Company Transfer and minimum `CAN_CREATE_ADMIN` permission UI without creating an unapproved capability taxonomy; rerun report/chat/notification regressions.
 4. Resolve applicable business-policy items through the documented owner process, then configure external staging providers and release signing.
 
 ## External setup still needed
