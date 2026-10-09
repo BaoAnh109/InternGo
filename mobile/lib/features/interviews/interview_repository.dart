@@ -23,18 +23,21 @@ class InterviewRepository {
     required DateTime end,
     String? modeKey,
     String? locationOrLink,
-  }) => _api.postObject(
-    'v1/applications/$applicationId/interviews',
-    idToken: token,
-    body: {
-      'scheduledStart': start.toUtc().toIso8601String(),
-      'scheduledEnd': end.toUtc().toIso8601String(),
-      if (modeKey != null && modeKey.trim().isNotEmpty)
-        'modeKey': modeKey.trim(),
-      if (locationOrLink != null && locationOrLink.trim().isNotEmpty)
-        'locationOrLink': locationOrLink.trim(),
-    },
-  );
+  }) {
+    _requireFutureStart(start);
+    return _api.postObject(
+      'v1/applications/$applicationId/interviews',
+      idToken: token,
+      body: {
+        'scheduledStart': start.toUtc().toIso8601String(),
+        'scheduledEnd': end.toUtc().toIso8601String(),
+        if (modeKey != null && modeKey.trim().isNotEmpty)
+          'modeKey': modeKey.trim(),
+        if (locationOrLink != null && locationOrLink.trim().isNotEmpty)
+          'locationOrLink': locationOrLink.trim(),
+      },
+    );
+  }
 
   Future<Map<String, dynamic>> confirm({
     required String token,
@@ -52,17 +55,20 @@ class InterviewRepository {
     required DateTime end,
     required String reasonCode,
     String? reasonDetail,
-  }) => _api.postObject(
-    'v1/interviews/$interviewId/reschedule-requests',
-    idToken: token,
-    body: {
-      'proposedStart': start.toUtc().toIso8601String(),
-      'proposedEnd': end.toUtc().toIso8601String(),
-      'reasonCode': reasonCode,
-      if (reasonDetail != null && reasonDetail.trim().isNotEmpty)
-        'reasonDetail': reasonDetail.trim(),
-    },
-  );
+  }) {
+    _requireFutureStart(start);
+    return _api.postObject(
+      'v1/interviews/$interviewId/reschedule-requests',
+      idToken: token,
+      body: {
+        'proposedStart': start.toUtc().toIso8601String(),
+        'proposedEnd': end.toUtc().toIso8601String(),
+        'reasonCode': reasonCode,
+        if (reasonDetail != null && reasonDetail.trim().isNotEmpty)
+          'reasonDetail': reasonDetail.trim(),
+      },
+    );
+  }
 
   Future<Map<String, dynamic>> acceptReschedule({
     required String token,
@@ -78,14 +84,17 @@ class InterviewRepository {
     required String interviewId,
     required DateTime start,
     required DateTime end,
-  }) => _api.postObject(
-    'v1/interviews/$interviewId/change-schedule',
-    idToken: token,
-    body: {
-      'scheduledStart': start.toUtc().toIso8601String(),
-      'scheduledEnd': end.toUtc().toIso8601String(),
-    },
-  );
+  }) {
+    _requireFutureStart(start);
+    return _api.postObject(
+      'v1/interviews/$interviewId/change-schedule',
+      idToken: token,
+      body: {
+        'scheduledStart': start.toUtc().toIso8601String(),
+        'scheduledEnd': end.toUtc().toIso8601String(),
+      },
+    );
+  }
 
   Future<Map<String, dynamic>> cancel({
     required String token,
@@ -152,4 +161,10 @@ class InterviewRepository {
     idToken: token,
     body: {'text': text},
   );
+}
+
+void _requireFutureStart(DateTime start) {
+  if (!start.isAfter(DateTime.now())) {
+    throw const ApiFailure(code: 'INTERVIEW_STATE_INVALID', statusCode: 409);
+  }
 }

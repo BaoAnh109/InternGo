@@ -23,7 +23,7 @@ The `success` field is false. `requestId` is a correlation ID. `message` is safe
 | 409 | `APPLICATION_STATE_INVALID` | Application transition is not allowed from current status. |
 | 409 | `JOB_NOT_ACCEPTING_APPLICATIONS` | Job is not eligible for a new Application. |
 | 409 | `JOB_STATE_INVALID` | Job lifecycle transition is not allowed. |
-| 409 | `INTERVIEW_STATE_INVALID` | Interview action is not allowed from current status. |
+| 409 | `INTERVIEW_STATE_INVALID` | Interview action is not allowed from its current state, or the requested start is no longer in the future. |
 | 409 | `INTERVIEW_TIME_CONFLICT` | Candidate or Recruiter has an overlapping active Interview. |
 | 409 | `INTERVIEW_RESCHEDULE_LIMIT` | Candidate reached the two-request quota for this Application + round. |
 | 409 | `EVALUATION_REQUIRED` | Completed Interview requires an Evaluation before final decision. |

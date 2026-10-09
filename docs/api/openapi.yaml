@@ -659,7 +659,7 @@ paths:
       tags: [Interviews]
       operationId: scheduleInterview
       x-allowed-roles: [RECRUITER]
-      description: Creates a PENDING_CONFIRMATION Interview and atomically moves REVIEWING to INTERVIEW. A same-round replacement after NOT_HELD keeps the Application in INTERVIEW. Recruiter actions are denied while the Job is HIDDEN.
+      description: Creates a PENDING_CONFIRMATION Interview and atomically moves REVIEWING to INTERVIEW. The scheduled start must be in the future. A same-round replacement after NOT_HELD keeps the Application in INTERVIEW. Recruiter actions are denied while the Job is HIDDEN.
       parameters: [{$ref: '#/components/parameters/ApplicationId'}]
       requestBody:
         required: true
@@ -725,7 +725,7 @@ paths:
       tags: [Interviews]
       operationId: requestInterviewReschedule
       x-allowed-roles: [CANDIDATE]
-      description: Denied while the related Job is HIDDEN; the original slot remains reserved while an unresolved request is allowed.
+      description: The proposed start must be in the future. Denied while the related Job is HIDDEN; the original slot remains reserved while an unresolved request is allowed.
       parameters: [{$ref: '#/components/parameters/InterviewId'}]
       requestBody:
         required: true
@@ -750,7 +750,7 @@ paths:
       tags: [Interviews]
       operationId: acceptInterviewReschedule
       x-allowed-roles: [RECRUITER]
-      description: Denied while the related Job is HIDDEN.
+      description: Accepts only while the proposed slot is still in the future. Denied while the related Job is HIDDEN.
       parameters: [{$ref: '#/components/parameters/InterviewId'}]
       responses:
         '200':
@@ -787,7 +787,7 @@ paths:
       tags: [Interviews]
       operationId: changeInterviewSchedule
       x-allowed-roles: [RECRUITER]
-      description: Proactive Recruiter change before the current start. Candidate must confirm the new time. Reason identifier/details remain optional and configurable while business taxonomy is open. Denied while the related Job is HIDDEN.
+      description: Proactive Recruiter change before the current start, to a future slot. Candidate must confirm the new time. Reason identifier/details remain optional and configurable while business taxonomy is open. Denied while the related Job is HIDDEN.
       parameters: [{$ref: '#/components/parameters/InterviewId'}]
       requestBody:
         required: true

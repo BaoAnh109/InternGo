@@ -506,6 +506,9 @@ export function createInterviewsRouter(options: {
     const input = ScheduleInput.parse(request.body);
     const recruiterUserId = requireUserId(request);
     const now = (options.now ?? (() => new Date()))();
+    if (input.scheduledStart <= now) {
+      throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'The Interview start must be in the future.');
+    }
 
     const created = await options.prisma.$transaction(async (transaction) => {
       const loadCurrentApplication = () => transaction.application.findFirst({
@@ -804,6 +807,9 @@ export function createInterviewsRouter(options: {
       if (interview.status !== 'CONFIRMED') {
         throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'Only a confirmed Interview can receive a reschedule request.');
       }
+      if (input.proposedStart <= now) {
+        throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'The proposed Interview start must be in the future.');
+      }
 
       const requestsUsed = await transaction.interviewHistory.count({
         where: {
@@ -919,6 +925,9 @@ export function createInterviewsRouter(options: {
       assertInterviewActionAllowed(interview);
       if (interview.status !== 'RESCHEDULE_REQUESTED' || !interview.proposedStart || !interview.proposedEnd) {
         throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'There is no pending reschedule request to accept.');
+      }
+      if (interview.proposedStart <= now) {
+        throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'The proposed Interview start has already passed.');
       }
 
       const proposedStart = interview.proposedStart;

@@ -36,12 +36,12 @@ INTERVIEW remains INTERVIEW through NOT_HELD and same-round replacement scheduli
 
 | From | To | Actor/trigger | Guard |
 | --- | --- | --- | --- |
-| — | PENDING_CONFIRMATION | Recruiter schedules or accepts proposed new slot | No other active Interview for the Application; no Candidate/Recruiter overlap. |
+| — | PENDING_CONFIRMATION | Recruiter schedules or accepts proposed new slot | `scheduled_start` is in the future; no other active Interview for the Application; no Candidate/Recruiter overlap. |
 | PENDING_CONFIRMATION | CONFIRMED | Candidate confirms | Before scheduled_start. |
 | PENDING_CONFIRMATION | CANCELLED | System expiry | scheduled_start reached without confirmation. |
 | PENDING_CONFIRMATION | CANCELLED | Candidate/Recruiter cancel | Required reason code and authorization. |
-| CONFIRMED | RESCHEDULE_REQUESTED | Candidate requests reschedule | Quota below 2 for Application + round; old slot remains reserved. |
-| CONFIRMED | PENDING_CONFIRMATION | Recruiter proactively changes schedule | Before scheduled_start; Candidate must confirm the new schedule again. BASELINE-DERIVED: reuses the existing confirmation state. |
+| CONFIRMED | RESCHEDULE_REQUESTED | Candidate requests reschedule | Proposed `scheduled_start` is in the future; quota below 2 for Application + round; old slot remains reserved. |
+| CONFIRMED | PENDING_CONFIRMATION | Recruiter proactively changes schedule | Before the current scheduled_start; replacement scheduled_start is in the future; Candidate must confirm the new schedule again. BASELINE-DERIVED: reuses the existing confirmation state. |
 | CONFIRMED | COMPLETED | Recruiter marks completed | At or after scheduled_start. |
 | CONFIRMED | NOT_HELD | Recruiter marks not held | At or after scheduled_start; reason required; no Evaluation. |
 | CONFIRMED | CANCELLED | Candidate/Recruiter cancel | Required reason and authorization. |

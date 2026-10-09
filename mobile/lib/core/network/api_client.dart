@@ -33,8 +33,7 @@ class ApiFailure implements Exception {
       'Vui lòng xác nhận chia sẻ hồ sơ theo yêu cầu.',
     'EVALUATION_REQUIRED' =>
       'Hãy hoàn tất đánh giá từng buổi phỏng vấn trước khi kết thúc đơn.',
-    'INTERVIEW_STATE_INVALID' =>
-      'Trạng thái phỏng vấn đã thay đổi hoặc thao tác hiện không hợp lệ.',
+    'INTERVIEW_STATE_INVALID' => 'Lịch phỏng vấn đã qua giờ bắt đầu hoặc trạng thái đã thay đổi. Vui lòng tải lại.',
     'INTERVIEW_TIME_CONFLICT' =>
       'Thời gian này trùng với một lịch phỏng vấn đang hoạt động.',
     'INTERVIEW_RESCHEDULE_LIMIT' =>

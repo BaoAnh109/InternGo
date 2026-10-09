@@ -176,6 +176,23 @@ describe('Interview API', () => {
     expect(transaction.outboxEvent.create).toHaveBeenCalledOnce();
   });
 
+  it('rejects scheduling an Interview that has already started', async () => {
+    const { prisma, transaction } = makePrisma('RECRUITER');
+
+    const response = await request(appFor(prisma, endsAt))
+      .post(`/api/v1/applications/${applicationId}/interviews`)
+      .set('Authorization', 'Bearer valid-token')
+      .send({
+        scheduledStart: startsAt.toISOString(),
+        scheduledEnd: endsAt.toISOString(),
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('INTERVIEW_STATE_INVALID');
+    expect(transaction.interview.create).not.toHaveBeenCalled();
+    expect(transaction.application.updateMany).not.toHaveBeenCalled();
+  });
+
   it('lets only the Candidate confirm a pending Interview before the scheduled start', async () => {
     const applicationRow = application({ status: 'INTERVIEW' });
     const pending = interview({ status: 'PENDING_CONFIRMATION', application: applicationRow });
@@ -364,6 +381,25 @@ describe('Interview API', () => {
     }));
   });
 
+  it('rejects a Candidate reschedule proposal that has already started', async () => {
+    const applicationRow = application({ status: 'INTERVIEW' });
+    const confirmed = interview({ status: 'CONFIRMED', application: applicationRow });
+    const { prisma, transaction } = makePrisma('CANDIDATE', applicationRow, confirmed);
+
+    const response = await request(appFor(prisma))
+      .post(`/api/v1/interviews/${interviewId}/reschedule-requests`)
+      .set('Authorization', 'Bearer valid-token')
+      .send({
+        proposedStart: '2026-10-07T11:00:00.000Z',
+        proposedEnd: '2026-10-07T11:30:00.000Z',
+        reasonCode: 'PERSONAL_REASON',
+      });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('INTERVIEW_STATE_INVALID');
+    expect(transaction.interview.updateMany).not.toHaveBeenCalled();
+  });
+
   it('blocks a third reschedule request in the same Application round', async () => {
     const applicationRow = application({ status: 'INTERVIEW' });
     const confirmed = interview({ status: 'CONFIRMED', application: applicationRow });
@@ -435,6 +471,25 @@ describe('Interview API', () => {
         proposedEnd: null,
       }),
     }));
+  });
+
+  it('rejects accepting a reschedule proposal after the proposed start', async () => {
+    const applicationRow = application({ status: 'INTERVIEW' });
+    const pendingRequest = interview({
+      status: 'RESCHEDULE_REQUESTED',
+      proposedStart: startsAt,
+      proposedEnd: endsAt,
+      application: applicationRow,
+    });
+    const { prisma, transaction } = makePrisma('RECRUITER', applicationRow, pendingRequest);
+
+    const response = await request(appFor(prisma, startsAt))
+      .post(`/api/v1/interviews/${interviewId}/reschedule-requests/accept`)
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('INTERVIEW_STATE_INVALID');
+    expect(transaction.interview.updateMany).not.toHaveBeenCalled();
   });
 
   it('lets the Recruiter proactively change a confirmed Interview before its old start', async () => {

@@ -64,6 +64,7 @@ Status labels:
 
 - Interview statuses: PENDING_CONFIRMATION, CONFIRMED, RESCHEDULE_REQUESTED, COMPLETED, NOT_HELD, CANCELLED.
 - An Application has no more than one active Interview at once. Candidate and Recruiter active schedules cannot overlap; intervals are half-open [start,end).
+- A newly scheduled or proposed Interview start must be strictly in the future. This is derived from the closed requirement that the Candidate confirms before `scheduled_start`; a stale reschedule proposal cannot be accepted.
 - Candidate may submit at most two reschedule requests per Application + round. The original time remains reserved while a request is unresolved.
 - If the Job is HIDDEN, Candidate and Recruiter cannot take new Interview actions; scheduled system expiry/cancellation continues. Authorized history remains readable.
 - A PENDING_CONFIRMATION Interview reaching scheduled_start without confirmation is SYSTEM CANCELLED. An unresolved RESCHEDULE_REQUESTED Interview reaching scheduled_start is SYSTEM CANCELLED.
