@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 !.env.*.example
+firebase-debug.log
 .superpowers/
 .tmp/
 firebase-debug.log

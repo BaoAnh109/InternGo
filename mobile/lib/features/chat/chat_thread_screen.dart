@@ -485,15 +485,36 @@ class _MessageBubble extends StatelessWidget {
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
-          color: isMine ? InternGoTheme.primarySurface : Colors.white,
-          borderRadius: BorderRadius.circular(16),
+          color: isMine ? InternGoTheme.primary : Colors.white,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(isMine ? 16 : 4),
+            bottomRight: Radius.circular(isMine ? 4 : 16),
+          ),
+          border: isMine ? null : Border.all(color: InternGoTheme.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Align(alignment: Alignment.centerLeft, child: Text(message.text)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                message.text,
+                style: TextStyle(
+                  color: isMine ? Colors.white : InternGoTheme.text,
+                ),
+              ),
+            ),
             const SizedBox(height: 4),
-            Text(time, style: Theme.of(context).textTheme.labelSmall),
+            Text(
+              time,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: isMine
+                    ? const Color(0xFFD6E4FF)
+                    : InternGoTheme.secondaryText,
+              ),
+            ),
           ],
         ),
       ),
