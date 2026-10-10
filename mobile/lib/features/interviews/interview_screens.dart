@@ -333,7 +333,7 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
   );
 
   Future<void> _cancel() async {
-    final values = await _interviewReasonDialog(
+    final values = await showInterviewReasonDialog(
       context,
       title: 'Hủy phỏng vấn',
       codes: const {
@@ -364,7 +364,7 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
     );
     if (proposed == null) return;
     if (!mounted) return;
-    final values = await _interviewReasonDialog(
+    final values = await showInterviewReasonDialog(
       context,
       title: 'Lý do đổi lịch',
       codes: const {
@@ -412,7 +412,7 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
     String? code;
     String? detail;
     if (outcome == 'NOT_HELD') {
-      final values = await _interviewReasonDialog(
+      final values = await showInterviewReasonDialog(
         context,
         title: 'Lý do buổi phỏng vấn không diễn ra',
         codes: const {
@@ -693,60 +693,95 @@ Future<(DateTime, DateTime)?> _scheduleDialog(
   );
 }
 
-Future<(String, String?)?> _interviewReasonDialog(
+Future<(String, String?)?> showInterviewReasonDialog(
   BuildContext context, {
   required String title,
   required Map<String, String> codes,
   bool detailForOther = false,
-}) async {
-  var code = codes.keys.first;
-  final detail = TextEditingController();
-  final result = await showDialog<(String, String?)>(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setDialogState) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              initialValue: code,
-              items: codes.entries
-                  .map(
-                    (entry) => DropdownMenuItem(
-                      value: entry.key,
-                      child: Text(entry.value),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (value) => setDialogState(() => code = value!),
-            ),
-            if (detailForOther && code == 'OTHER')
-              TextField(
-                controller: detail,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Mô tả lý do'),
-              ),
-          ],
+}) => showDialog<(String, String?)>(
+  context: context,
+  builder: (context) => _InterviewReasonDialog(
+    title: title,
+    codes: codes,
+    detailForOther: detailForOther,
+  ),
+);
+
+class _InterviewReasonDialog extends StatefulWidget {
+  const _InterviewReasonDialog({
+    required this.title,
+    required this.codes,
+    required this.detailForOther,
+  });
+
+  final String title;
+  final Map<String, String> codes;
+  final bool detailForOther;
+
+  @override
+  State<_InterviewReasonDialog> createState() => _InterviewReasonDialogState();
+}
+
+class _InterviewReasonDialogState extends State<_InterviewReasonDialog> {
+  late final TextEditingController _detail;
+  late String _code;
+
+  @override
+  void initState() {
+    super.initState();
+    _code = widget.codes.keys.first;
+    _detail = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _detail.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: _code,
+          items: widget.codes.entries
+              .map(
+                (entry) => DropdownMenuItem(
+                  value: entry.key,
+                  child: Text(entry.value),
+                ),
+              )
+              .toList(),
+          onChanged: (value) => setState(() => _code = value!),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
+        if (widget.detailForOther && _code == 'OTHER')
+          TextField(
+            controller: _detail,
+            maxLines: 3,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'Mô tả lý do'),
           ),
-          FilledButton(
-            onPressed:
-                detailForOther && code == 'OTHER' && detail.text.trim().isEmpty
-                ? null
-                : () => Navigator.pop(context, (code, detail.text.trim())),
-            child: const Text('Xác nhận'),
-          ),
-        ],
-      ),
+      ],
     ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed:
+            widget.detailForOther &&
+                _code == 'OTHER' &&
+                _detail.text.trim().isEmpty
+            ? null
+            : () => Navigator.pop(context, (_code, _detail.text.trim())),
+        child: const Text('Xác nhận'),
+      ),
+    ],
   );
-  detail.dispose();
-  return result;
 }
 
 Future<Map<String, Object?>?> _evaluationDialog(BuildContext context) async {
