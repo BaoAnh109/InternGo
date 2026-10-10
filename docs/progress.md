@@ -50,31 +50,34 @@ Updated: 2026-10-10
 
 ## Phase 6 — Interviews and evaluation
 
-- Status: Domain/API flows and Candidate read/confirm screens work locally; interview schedule entry points and server-side future-start guards are implemented.
-- Candidate Interview list/detail and a confirmed Interview were verified on Android in the earlier acceptance cycle. In this cycle, Recruiter scheduled round 2 for the isolated acceptance Application (09 Oct 2026, 15:15–16:15). The slot elapsed before confirmation; the past-start confirmation was rejected, and Candidate cancelled that synthetic round through the Android UI using `OTHER` with a factual reason. The reason dialog previously kept `Xác nhận` disabled after typing; this was fixed and covered by a passing widget regression test.
-- Direct Android confirmation/reschedule, Recruiter attendance, Evaluation, and final decisions remain unverified for a future schedule. Backend/mobile tests cover stale-start rejection.
-- Backend tests cover rejection of past initial schedules, past Candidate reschedules, and Recruiter acceptance of a stale proposed slot. The mobile repository also rejects past dates before making those requests.
-- Keep BIZ-03, BIZ-04 and BIZ-13 open; do not invent transition or reason policy.
+- Status: Candidate and Recruiter interview flows, evaluation, and final Application decisions were exercised on Android against local services with isolated synthetic records.
+- Candidate requested two reschedules with `OTHER`; the prior confirmed slot remained intact while a request was pending, both requests were accepted under the configured quota, and the third request was rejected. A past-start confirmation was also rejected; the Candidate then cancelled that separate synthetic schedule using `OTHER`.
+- Recruiter recorded one `NOT_HELD` interview (`2340f632-d234-413b-a3ea-bc57af1b2a7f`) with `OTHER` and a synthetic scheduling detail. The Application stayed in `INTERVIEW`, no Evaluation was created, and a replacement Interview was created in the same round.
+- A replacement Interview (`5eff1ef6-90c7-463d-ac17-b16ceb8cc5fd`) reached `COMPLETED`; Evaluation scores were `[5, 4, 3, 4, 5]` with mean `4.2`, then Application `052f3dd6-af81-4330-85d9-107039b35057` reached `HIRED`. Candidate status/history and the In-App notification were checked on Android. Candidate evaluation access returned 403; duplicate evaluation and mutation of terminal `HIRED` returned 409.
+- Keep BIZ-03, BIZ-04 and BIZ-13 open; acceptance used only baseline-supported states and the existing `OTHER` reason code.
 
 ## Phase 7 — Chat and notifications
 
 - Status: Persistent REST/Socket.IO Chat is operational locally; Firebase push remains an external provider setup.
 - Candidate sent a message from Android; Recruiter received/read the same persisted message on Android. Authenticated two-client Socket.IO delivery and PostgreSQL persistence passed local acceptance.
-- In-App notification persistence/list/read APIs are implemented. Candidate opened the Android notification inbox and saw persisted application, chat and interview events. Real FCM delivery was not verified.
+- In-App notification persistence/list/read APIs are implemented. Candidate opened the Android notification inbox and saw application, chat, interview, `HIRED`, and `REJECTED` events. A rejected Application's conversation retained its one synthetic message; Android displayed the read-only notice and disabled Send. Real external FCM delivery was not verified.
 
 ## Phase 8 — Reports and Admin
 
-- Status: Report moderation, audit, Company Transfer, Admin creation, and the minimum `CAN_CREATE_ADMIN` management flow are implemented. Admin directory APIs and Android selection UI are now available.
+- Status: Report moderation, audit, Company Transfer, Admin creation, and the minimum `CAN_CREATE_ADMIN` management flow are implemented. Admin directory APIs and Android selection UI are available.
 - Admin report queue/detail and audit log loaded on Android. Backend/API acceptance covers review/resolve/dismiss, Hide/Restore Job, Lock/Unlock Recruiter, Company Transfer, reason checks, case-based read-only Chat and audit.
 - Flutter Company Transfer searches/selects Company and Recruiter records, displays the current owner and Job count plus Recruiter contact/status, and requires a reason and confirmation. The Admin directory displays account status and `CAN_CREATE_ADMIN`; grant/revoke and account creation require a caller with that capability. API directory reads are paginated; Admin-user listing is capability-gated.
-- Route, repository, and widget tests cover the new Admin directory/UI. The seeded Admin dashboard was opened on Android but the new directory screens were not exercised directly; that account has no `CAN_CREATE_ADMIN` grant. No canonical demo records were changed. Broader capability taxonomy and delegation remain open under BIZ-08.
+- Company Transfer was completed on Android with isolated synthetic Company/Recruiter records. Ownership changed, audit was recorded, Jobs and Applications remained, and old/new Recruiter authorization plus socket access were checked. That Company had no Conversation at transfer time, so retaining an existing Chat through transfer was not exercised.
+- Route, repository, and widget tests cover the Admin directory/UI. The seeded Admin dashboard was opened on Android; privileged directory/capability actions were not exercised because the demo Admin has no `CAN_CREATE_ADMIN` grant. Broader capability taxonomy and delegation remain open under BIZ-08.
 
 ## Phase 9 — Security and verification
 
-- Latest backend verification: `npm run build` PASS; `npm test` PASS, 118/118 across 23 files. `npm run db:migrate:deploy` passed with no pending migrations; API health returned HTTP 200. Deterministic development seed passed in the prior acceptance cycle; it was not rerun in this cycle.
-- Latest Flutter verification after integrating the remote UI refresh: `flutter analyze` PASS with no issues; `flutter test --no-pub` PASS, 56/56. The development-configured debug APK was rebuilt successfully on 2026-10-10. It was installed/launched on Android in the 2026-10-09 acceptance session. On resume (2026-10-10), ADB reported no connected emulator, so no new direct Android check of the Admin directory was possible.
-- On this managed Windows runner, set `TEMP` and `TMP` to the repository `.tmp` directory when running backend tests or the Android build. The runner's default sandbox temp path caused local loopback/IPC socket failures; this is an execution-environment workaround, not an application setting.
-- The APK installed after Flutter removed an older emulator package whose signing key differed. This was an install-signature mismatch, not a build error.
+- Backend verification on 2026-10-10: `npm run build` PASS; `npm test` PASS, 118/118 across 23 files; `npm run db:migrate:deploy` PASS with no pending migrations; local API health returned HTTP 200. `db:seed` was not rerun.
+- Flutter verification after the rejection-dialog fix: `flutter analyze` PASS with no issues; `flutter test --no-pub` PASS, 57/57. The new widget regression reproduces Recruiter `OTHER` rejection and checks that the dialog closes without a framework exception.
+- Full `dart format .` did not produce a completion summary in this runner and was stopped after it remained unresponsive. The changed rejection screen and its widget test had already been individually formatted and verified before this full-workspace attempt.
+- The Android debug APK built and ran with the local-development Dart defines documented in `docs/deployment/local-development.md`. `flutter run -d emulator-5554` installed/launched it; Candidate login and the local Job feed loaded. APK path: `mobile/build/app/outputs/flutter-apk/app-debug.apk`.
+- The first unconfigured build omitted local Dart defines and showed the configuration-required screen; it was replaced by the correctly configured local build. Updating the older emulator install first failed because its debug signing key differed, so the local app package was uninstalled and replaced. This cleared only app-local login/cache; PostgreSQL and Firebase Emulator records were preserved.
+- The initial Gradle client-to-daemon loopback error cleared; the final configured build passed. Set `TEMP` and `TMP` to the repository `.tmp` directory for Windows Gradle/backend commands. This is an environment workaround, not an application setting.
 - Cold emulator startup emitted skipped-frame and graphics/plugin warnings. The app opened and became usable; cold-start performance should be measured again on a less-loaded emulator/device.
 - Initial `npm install` reported six audit advisories (2 moderate, 4 high); review and upgrade dependencies before release.
 
@@ -86,18 +89,21 @@ Updated: 2026-10-10
 
 ## Latest local acceptance record
 
-- Backend: `npm run build` PASS and the most recent full regression was `npm test` PASS, 118/118 tests in 23 files, including the new Admin directory endpoints and capability gate. `db:migrate:deploy` reported no pending migrations. `db:seed` was not rerun in this cycle, preserving acceptance and canonical demo records.
-- Flutter: `flutter analyze` PASS with no issues and full `flutter test --no-pub` PASS, 56/56, including Admin directory and Interview reason regressions. The development-configured debug APK was rebuilt successfully after the remote UI merge; it was installed and opened on Android in the prior acceptance session. ADB has no connected device in the resumed session.
-- Earlier Android acceptance remains recorded: Candidate Apply/review, immutable snapshot PDF, history and In-App notification; Recruiter inbox/detail/PDF and one `SUBMITTED → REVIEWING` transition. Local API acceptance covers Candidate Interview confirmation, Admin moderation/audit, and two-client Socket.IO persistence.
-- In this cycle Android Recruiter scheduled a future Interview round for the isolated synthetic Application. The scheduled time elapsed before Candidate confirmation was accepted, so no Android confirmation result is claimed for that schedule. API and mobile repository tests cover past-date rejection and stale proposed-slot rejection.
-- Admin Company Transfer and `CAN_CREATE_ADMIN` screens now include searchable directories and selection; API, repository, and widget tests pass. The seeded Admin has no capability, so privileged capability operations were not exercised on Android. The Company Transfer directory has not yet had a direct Android browse/search check.
-- Android push permission was denied in the earlier acceptance cycle; that cycle verified In-App delivery. Production FCM remains external.
+- **Company Transfer — PARTIAL (Android).** Synthetic Company ownership changed to the target Recruiter; transfer audit exists; Jobs and Applications remained; old/new Recruiter authorization and socket access were checked. There was no Conversation on this Company at transfer time, so Chat/history retention through transfer was not verified.
+- **Candidate reschedule — PASS (Android).** Two reschedules with `OTHER` were accepted; the old slot remained active while a request was pending; a third request was rejected by the configured quota.
+- **NOT_HELD/replacement — PASS (Android/API/DB).** Interview `2340f632-d234-413b-a3ea-bc57af1b2a7f` was recorded `NOT_HELD` with `OTHER`; its Application remained `INTERVIEW`, had no Evaluation, and received a replacement in the same round.
+- **COMPLETED/Evaluation/HIRED — PASS (Android/API/DB).** Interview `5eff1ef6-90c7-463d-ac17-b16ceb8cc5fd` completed; scores `[5, 4, 3, 4, 5]`, mean `4.2`; Application `052f3dd6-af81-4330-85d9-107039b35057` reached terminal `HIRED`. Candidate history and notification were visible; duplicate/terminal mutations were rejected.
+- **REJECTED — PARTIAL (Android/API/DB on the prior installed debug APK).** Application `a7314982-9d18-4235-9b10-9cd7ffa0896b` reached `REJECTED` with reason `OTHER`; Candidate saw terminal status/history and the In-App notification. Conversation `633b8528-618e-477a-926d-021627278722` retained one synthetic message; Candidate Chat displayed read-only mode and disabled Send. The prior APK displayed a framework error after Recruiter confirmation; the source fix and widget regression pass, but the full Recruiter action was not repeated on the fresh configured APK.
+- **Bug fix.** The prior APK surfaced a Flutter lifecycle exception after Recruiter confirmed `OTHER`. Root cause was disposing the dialog's `TextEditingController` while its TextField route was still transitioning. The screen now stores the detail string from `onChanged`; a widget regression reproduces rejection and passes without framework exceptions. The source fix is in the fresh configured APK; the complete rejection flow has not yet been repeated on that APK.
+- **Notifications.** Candidate In-App notification delivery/display passed. Real FCM delivery to an external device/provider remains unverified.
+- **Fresh-APK Apply smoke check.** Candidate submitted a separate synthetic Application `2ceae6c7-62b9-4304-82f5-adf8d6960344` to the seeded `Product Research Intern` Job. It remains `SUBMITTED`; the matching seeded Recruiter session was unavailable during this rerun. No seed or canonical Job mutation was performed.
+- **Regression.** Backend build PASS; 118/118 tests; no pending migrations; API health HTTP 200. Flutter analyze PASS; 57/57 tests. Configured debug APK build and `flutter run` PASS on `emulator-5554`. No database seed was run.
 
 ## Remaining work and next milestone
 
-1. Complete direct Android Interview Candidate confirmation/reschedule, Recruiter COMPLETED/NOT_HELD, Evaluation, HIRED/REJECTED, and resulting notification acceptance on isolated records.
-2. Directly browse/search the Admin Company Transfer directory on Android when an emulator is available. Exercise a transfer or capability mutation only with isolated synthetic records and an authorized synthetic Admin. Broader capability delegation remains open under BIZ-08.
-3. Resolve applicable business-policy items through the documented owner process, then configure external staging providers and release signing.
+1. Process Application `2ceae6c7-62b9-4304-82f5-adf8d6960344` on the fresh APK with the matching Recruiter session, then repeat the REJECTED action to complete the end-to-end regression on the updated APK. The rejection widget regression passes; the other REJECTED acceptance flow was confirmed on the earlier installed APK.
+2. Exercise Admin directory search/capability actions directly on Android with an authorized synthetic Admin. Broader capability delegation remains open under BIZ-08.
+3. Complete real FCM, Brevo, Neon, Render, release-signing, and staging verification after external configuration.
 
 ## External setup still needed
 

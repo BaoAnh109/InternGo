@@ -60,3 +60,12 @@ OPEN means the business/policy owner has not approved a final rule. Technical de
 - Technical defaults must not change a business transition or permission.
 - Any future change from a temporary default is an ADR/configuration update, not a business rule amendment.
 - A business decision is blocking only for the specific operation that depends on it; continue unrelated slices.
+
+## Acceptance validation tracking — 2026-10-10 (non-policy)
+
+- No business-policy OPEN item was closed or redefined by this acceptance cycle. Synthetic acceptance used only existing states and reason codes.
+- Local debug APK build/run, Candidate Apply, Candidate REJECTED status/history, In-App notification, and read-only Chat were verified. The dialog lifecycle fix passes a Flutter widget regression; repeat the full Recruiter rejection on the fresh APK when a usable synthetic Recruiter session is available. Company Transfer is partial because no existing Chat could be used to verify history retention through transfer.
+- The fresh-APK smoke check created synthetic Application `2ceae6c7-62b9-4304-82f5-adf8d6960344` on the seeded Product Research Job; it remains `SUBMITTED` pending a matching Recruiter session. No seed or canonical Job mutation was performed.
+- External FCM delivery remains unverified until a staging Firebase project/device is configured. In-App notification persistence and display passed locally.
+- The first Gradle client-to-daemon loopback failure cleared on retry; the configured local APK build completed. No business decision depends on that transient host issue.
+- Full-workspace `dart format .` remained unresponsive in the runner and was stopped without a completion summary; the changed rejection screen and widget test were individually formatted before the full-workspace attempt.
