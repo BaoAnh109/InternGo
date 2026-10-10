@@ -33,6 +33,9 @@ const PageQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
+const DirectoryQuery = PageQuery.extend({
+  q: z.string().trim().max(200).optional(),
+}).strict();
 const ReportIdParam = z.object({ reportId: z.uuid() }).strict();
 const ModerationInput = z.object({
   status: z.enum(['NORMAL', 'HIDDEN']),
@@ -106,6 +109,110 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
   const account = createAccountMiddleware(options.prisma);
   const admin = allowRoles('ADMIN');
   const now = options.now ?? (() => new Date());
+
+  router.get('/v1/admin/companies', identity, account, admin, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');
+    const query = DirectoryQuery.parse(request.query);
+    const where: Prisma.CompanyWhereInput = query.q
+      ? { name: { contains: query.q, mode: 'insensitive' } }
+      : {};
+    const [companies, total] = await Promise.all([
+      options.prisma.company.findMany({
+        where,
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: {
+          recruiters: {
+            where: { endedAt: null },
+            include: {
+              recruiter: { select: { id: true, displayName: true, email: true, status: true } },
+            },
+          },
+          _count: { select: { jobs: true } },
+        },
+      }),
+      options.prisma.company.count({ where }),
+    ]);
+    const items = companies.map((company) => {
+      const currentLink = company.recruiters.length === 1 ? company.recruiters[0] : undefined;
+      return {
+        id: company.id,
+        name: company.name,
+        industryKey: company.industryKey,
+        address: company.address,
+        updatedAt: company.updatedAt,
+        jobCount: company._count.jobs,
+        currentRecruiter: currentLink?.recruiter ?? null,
+      };
+    });
+    response.json({ success: true, data: items, meta: { page: query.page, pageSize: query.pageSize, total }, requestId: requestId(response) });
+  });
+
+  router.get('/v1/admin/recruiters', identity, account, admin, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');
+    const query = DirectoryQuery.parse(request.query);
+    const where: Prisma.UserWhereInput = {
+      role: UserRole.RECRUITER,
+      ...(query.q ? {
+        OR: [
+          { displayName: { contains: query.q, mode: 'insensitive' } },
+          { email: { contains: query.q, mode: 'insensitive' } },
+        ],
+      } : {}),
+    };
+    const [users, total] = await Promise.all([
+      options.prisma.user.findMany({
+        where,
+        orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: { id: true, displayName: true, email: true, status: true },
+      }),
+      options.prisma.user.count({ where }),
+    ]);
+    response.json({ success: true, data: users, meta: { page: query.page, pageSize: query.pageSize, total }, requestId: requestId(response) });
+  });
+
+  router.get('/v1/admin/users', identity, account, admin, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');
+    const actor = adminActor(request);
+    await requireCapability(options.prisma, actor, AdminPermissionCode.CAN_CREATE_ADMIN);
+    const query = DirectoryQuery.parse(request.query);
+    const where: Prisma.UserWhereInput = {
+      role: UserRole.ADMIN,
+      ...(query.q ? {
+        OR: [
+          { displayName: { contains: query.q, mode: 'insensitive' } },
+          { email: { contains: query.q, mode: 'insensitive' } },
+        ],
+      } : {}),
+    };
+    const [users, total] = await Promise.all([
+      options.prisma.user.findMany({
+        where,
+        orderBy: [{ displayName: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        select: {
+          id: true,
+          displayName: true,
+          email: true,
+          status: true,
+          adminPermissions: {
+            where: { code: AdminPermissionCode.CAN_CREATE_ADMIN, revokedAt: null },
+            select: { code: true },
+          },
+        },
+      }),
+      options.prisma.user.count({ where }),
+    ]);
+    const items = users.map(({ adminPermissions, ...user }) => ({
+      ...user,
+      canCreateAdmin: adminPermissions.length > 0,
+    }));
+    response.json({ success: true, data: items, meta: { page: query.page, pageSize: query.pageSize, total }, requestId: requestId(response) });
+  });
 
   router.patch('/v1/admin/jobs/:jobId/moderation', identity, account, admin, async (request, response) => {
     if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');

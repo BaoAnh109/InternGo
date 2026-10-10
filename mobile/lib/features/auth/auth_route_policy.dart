@@ -31,6 +31,11 @@ String? authRouteRedirect({
     return location == '/auth-error' ? null : '/auth-error';
   }
 
+  if (location == '/admin/capabilities' &&
+      !account.permissions.contains('CAN_CREATE_ADMIN')) {
+    return account.homePath;
+  }
+
   final isRoleRoute =
       location == account.homePath ||
       location.startsWith('${account.homePath}/');

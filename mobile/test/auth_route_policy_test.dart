@@ -5,13 +5,14 @@ import 'package:interngo_mobile/features/auth/auth_route_policy.dart';
 AccountSession _account({
   UserRole role = UserRole.candidate,
   AccountStatus status = AccountStatus.active,
+  Set<String> permissions = const {},
 }) => AccountSession(
   id: 'user-1',
   email: 'user@example.test',
   displayName: 'Demo User',
   role: role,
   status: status,
-  permissions: const {},
+  permissions: permissions,
 );
 
 String? _redirect({
@@ -265,6 +266,31 @@ void main() {
       isNull,
     );
   });
+
+  test(
+    'allows capability management only for an Admin with CAN_CREATE_ADMIN',
+    () {
+      expect(
+        _redirect(
+          location: '/admin/capabilities',
+          authenticated: true,
+          account: _account(role: UserRole.admin),
+        ),
+        '/admin',
+      );
+      expect(
+        _redirect(
+          location: '/admin/capabilities',
+          authenticated: true,
+          account: _account(
+            role: UserRole.admin,
+            permissions: const {'CAN_CREATE_ADMIN'},
+          ),
+        ),
+        isNull,
+      );
+    },
+  );
 
   test('redirects a Candidate away from another role’s nested routes', () {
     final redirect = _redirect(

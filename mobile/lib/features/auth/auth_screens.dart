@@ -558,6 +558,18 @@ class RoleHomeScreen extends ConsumerWidget {
                     icon: const Icon(Icons.fact_check_outlined),
                     label: const Text('Nhật ký kiểm toán'),
                   ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/admin/company-transfer'),
+                    icon: const Icon(Icons.swap_horiz),
+                    label: const Text('Chuyển quyền sở hữu công ty'),
+                  ),
+                  if (account?.permissions.contains('CAN_CREATE_ADMIN') ??
+                      false)
+                    OutlinedButton.icon(
+                      onPressed: () => context.push('/admin/capabilities'),
+                      icon: const Icon(Icons.manage_accounts_outlined),
+                      label: const Text('Quản lý tài khoản Admin'),
+                    ),
                 ],
                 if (role == UserRole.recruiter) ...[
                   const SizedBox(height: 20),

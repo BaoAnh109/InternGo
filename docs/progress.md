@@ -1,6 +1,6 @@
 # Implementation Progress
 
-Updated: 2026-10-09
+Updated: 2026-10-10
 
 ## Phase 0 — Requirements and design artifacts
 
@@ -50,8 +50,10 @@ Updated: 2026-10-09
 
 ## Phase 6 — Interviews and evaluation
 
-- Status: Domain/API flows and Candidate read/confirm screens work locally.
-- Candidate Interview list/detail and a confirmed Interview were verified on Android in the earlier acceptance cycle. This cycle's direct Apply→review path is complete; Interview scheduling, candidate reschedule, attendance completion, Evaluation, and final Recruiter decisions remain the next Android acceptance milestone.
+- Status: Domain/API flows and Candidate read/confirm screens work locally; interview schedule entry points and server-side future-start guards are implemented.
+- Candidate Interview list/detail and a confirmed Interview were verified on Android in the earlier acceptance cycle. In this cycle, Recruiter scheduled round 2 for the isolated acceptance Application (09 Oct 2026, 15:15–16:15). The slot elapsed before confirmation; the past-start confirmation was rejected, and Candidate cancelled that synthetic round through the Android UI using `OTHER` with a factual reason. The reason dialog previously kept `Xác nhận` disabled after typing; this was fixed and covered by a passing widget regression test.
+- Direct Android confirmation/reschedule, Recruiter attendance, Evaluation, and final decisions remain unverified for a future schedule. Backend/mobile tests cover stale-start rejection.
+- Backend tests cover rejection of past initial schedules, past Candidate reschedules, and Recruiter acceptance of a stale proposed slot. The mobile repository also rejects past dates before making those requests.
 - Keep BIZ-03, BIZ-04 and BIZ-13 open; do not invent transition or reason policy.
 
 ## Phase 7 — Chat and notifications
@@ -62,14 +64,16 @@ Updated: 2026-10-09
 
 ## Phase 8 — Reports and Admin
 
-- Status: Report moderation and audit are implemented; some Admin management UI remains incomplete.
+- Status: Report moderation, audit, Company Transfer, Admin creation, and the minimum `CAN_CREATE_ADMIN` management flow are implemented. Admin directory APIs and Android selection UI are now available.
 - Admin report queue/detail and audit log loaded on Android. Backend/API acceptance covers review/resolve/dismiss, Hide/Restore Job, Lock/Unlock Recruiter, Company Transfer, reason checks, case-based read-only Chat and audit.
-- Admin Company Transfer and permission-management Flutter screens remain incomplete. The unresolved Admin permission taxonomy is recorded in `docs/open-items.md`; the demo Admin has no capability grants by default.
+- Flutter Company Transfer searches/selects Company and Recruiter records, displays the current owner and Job count plus Recruiter contact/status, and requires a reason and confirmation. The Admin directory displays account status and `CAN_CREATE_ADMIN`; grant/revoke and account creation require a caller with that capability. API directory reads are paginated; Admin-user listing is capability-gated.
+- Route, repository, and widget tests cover the new Admin directory/UI. The seeded Admin dashboard was opened on Android but the new directory screens were not exercised directly; that account has no `CAN_CREATE_ADMIN` grant. No canonical demo records were changed. Broader capability taxonomy and delegation remain open under BIZ-08.
 
 ## Phase 9 — Security and verification
 
-- Latest backend verification: `npm run build` PASS; `npm test` PASS, 111/111 across 23 files; `npm run db:migrate:deploy` PASS with no pending migrations. API health and readiness PASS, HTTP 200. Deterministic development seed passed against the local database/emulators in the prior acceptance cycle.
-- Current Flutter verification: `dart format .` PASS; `flutter analyze` PASS; `flutter test --no-pub` PASS, 43/43; `flutter build apk --debug` PASS; `.\scripts\run-android.ps1 -DeviceId emulator-5554` PASS. Backend build/tests and migration deploy also pass in this cycle.
+- Latest backend verification: `npm run build` PASS; `npm test` PASS, 118/118 across 23 files. `npm run db:migrate:deploy` passed with no pending migrations; API health returned HTTP 200. Deterministic development seed passed in the prior acceptance cycle; it was not rerun in this cycle.
+- Latest Flutter verification: `flutter analyze` PASS with no issues; `flutter test --no-pub` PASS, 56/56. The development-configured debug APK built successfully and was installed/launched on Android in the 2026-10-09 acceptance session. On resume (2026-10-10), ADB reported no connected emulator, so no new direct Android check of the Admin directory was possible.
+- On this managed Windows runner, set `TEMP` and `TMP` to the repository `.tmp` directory when running backend tests or the Android build. The runner's default sandbox temp path caused local loopback/IPC socket failures; this is an execution-environment workaround, not an application setting.
 - The APK installed after Flutter removed an older emulator package whose signing key differed. This was an install-signature mismatch, not a build error.
 - Cold emulator startup emitted skipped-frame and graphics/plugin warnings. The app opened and became usable; cold-start performance should be measured again on a less-loaded emulator/device.
 - Initial `npm install` reported six audit advisories (2 moderate, 4 high); review and upgrade dependencies before release.
@@ -82,20 +86,18 @@ Updated: 2026-10-09
 
 ## Latest local acceptance record
 
-- Backend: `npm run build` PASS; `npm test` PASS, 111/111 tests in 23 files; `npm run db:migrate:deploy` PASS with no pending migrations. `db:seed` was not rerun in this cycle so acceptance records remain intact.
-- `GET /api/health`: PASS, `{"status":"ok"}`; `GET /api/v1/health/ready`: PASS, HTTP 200.
-- `flutter analyze`: PASS, no issues.
-- `flutter test --no-pub`: PASS, 43/43 tests, including title width at 390dp, Candidate menu actions, and Recruiter list refresh after detail pop.
-- `flutter build apk --debug`: PASS; APK `mobile/build/app/outputs/flutter-apk/app-debug.apk` (84,782,346 bytes), installed and run on the emulator.
-- Android runtime acceptance: PASS; Candidate submitted once through UI, saw `SUBMITTED` then `REVIEWING` and its two-row history, opened the PDF, saw the “Hồ sơ đang được xem xét” In-App notification; Recruiter list/detail/PDF and the single `SUBMITTED → REVIEWING` transition were verified. Android push permission was denied so this cycle tested In-App delivery; production FCM remains external.
-- Local API acceptance also passed for Candidate Apply/snapshot/report, Recruiter review/chat, Candidate Interview confirmation, Admin moderation/audit, and two-client Socket.IO persistence.
+- Backend: `npm run build` PASS and the most recent full regression was `npm test` PASS, 118/118 tests in 23 files, including the new Admin directory endpoints and capability gate. `db:migrate:deploy` reported no pending migrations. `db:seed` was not rerun in this cycle, preserving acceptance and canonical demo records.
+- Flutter: `flutter analyze` PASS with no issues and full `flutter test --no-pub` PASS, 56/56, including Admin directory and Interview reason regressions. The development-configured debug APK built successfully, was installed, and opened on Android in the prior acceptance session. ADB has no connected device in the resumed session.
+- Earlier Android acceptance remains recorded: Candidate Apply/review, immutable snapshot PDF, history and In-App notification; Recruiter inbox/detail/PDF and one `SUBMITTED → REVIEWING` transition. Local API acceptance covers Candidate Interview confirmation, Admin moderation/audit, and two-client Socket.IO persistence.
+- In this cycle Android Recruiter scheduled a future Interview round for the isolated synthetic Application. The scheduled time elapsed before Candidate confirmation was accepted, so no Android confirmation result is claimed for that schedule. API and mobile repository tests cover past-date rejection and stale proposed-slot rejection.
+- Admin Company Transfer and `CAN_CREATE_ADMIN` screens now include searchable directories and selection; API, repository, and widget tests pass. The seeded Admin has no capability, so privileged capability operations were not exercised on Android. The Company Transfer directory has not yet had a direct Android browse/search check.
+- Android push permission was denied in the earlier acceptance cycle; that cycle verified In-App delivery. Production FCM remains external.
 
 ## Remaining work and next milestone
 
-1. Review and commit/push the verified Application checkpoint to `develop`.
-2. Complete direct Android Interview scheduling, Candidate confirm/reschedule, Recruiter COMPLETED/NOT_HELD, Evaluation, HIRED/REJECTED, and notification acceptance on isolated records.
-3. Finish Admin Company Transfer and minimum `CAN_CREATE_ADMIN` permission UI without creating an unapproved capability taxonomy; rerun report/chat/notification regressions.
-4. Resolve applicable business-policy items through the documented owner process, then configure external staging providers and release signing.
+1. Complete direct Android Interview Candidate confirmation/reschedule, Recruiter COMPLETED/NOT_HELD, Evaluation, HIRED/REJECTED, and resulting notification acceptance on isolated records.
+2. Directly browse/search the Admin Company Transfer directory on Android when an emulator is available. Exercise a transfer or capability mutation only with isolated synthetic records and an authorized synthetic Admin. Broader capability delegation remains open under BIZ-08.
+3. Resolve applicable business-policy items through the documented owner process, then configure external staging providers and release signing.
 
 ## External setup still needed
 

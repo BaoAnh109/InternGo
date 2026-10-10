@@ -8,6 +8,7 @@ const adminId = '10000000-0000-4000-8000-000000000001';
 const recruiterId = '20000000-0000-4000-8000-000000000001';
 const jobId = '30000000-0000-4000-8000-000000000001';
 const reportId = '40000000-0000-4000-8000-000000000001';
+const companyId = '60000000-0000-4000-8000-000000000001';
 
 function createHarness(role: 'ADMIN' | 'CANDIDATE' = 'ADMIN') {
   const transaction = {
@@ -52,6 +53,8 @@ function createHarness(role: 'ADMIN' | 'CANDIDATE' = 'ADMIN') {
   };
   const prisma = {
     user: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
       findUnique: vi.fn().mockImplementation(async ({ where }: { where: Record<string, string> }) =>
         where.firebaseUid
           ? {
@@ -64,7 +67,14 @@ function createHarness(role: 'ADMIN' | 'CANDIDATE' = 'ADMIN') {
             }
           : { id: recruiterId, firebaseUid: 'recruiter-firebase', role: 'RECRUITER', status: 'ACTIVE' }),
     },
-    adminPermission: { findFirst: vi.fn().mockResolvedValue(null) },
+    adminPermission: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      findMany: vi.fn().mockResolvedValue([]),
+    },
+    company: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(0),
+    },
     jobReport: { findUnique: vi.fn().mockResolvedValue(caseReport) },
     conversation: { findUnique: vi.fn().mockResolvedValue(caseConversation) },
     auditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -206,5 +216,143 @@ describe('Admin API', () => {
 
     expect(response.status).toBe(403);
     expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('searches Companies and includes current owner and visible state', async () => {
+    const { app, prisma } = createHarness();
+    prisma.company.findMany.mockResolvedValue([{
+      id: companyId,
+      name: 'NovaTech Solutions',
+      industryKey: 'TECHNOLOGY',
+      address: 'Ho Chi Minh City',
+      updatedAt: new Date('2026-10-09T09:00:00.000Z'),
+      recruiters: [{
+        id: '61000000-0000-4000-8000-000000000001',
+        recruiterUserId: recruiterId,
+        recruiter: {
+          id: recruiterId,
+          displayName: 'Synthetic Recruiter',
+          email: 'recruiter@example.test',
+          status: 'ACTIVE',
+        },
+      }],
+      _count: { jobs: 3 },
+    }]);
+    prisma.company.count.mockResolvedValue(1);
+
+    const response = await request(app)
+      .get('/api/v1/admin/companies')
+      .query({ q: 'NovaTech', page: 1, pageSize: 10 })
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toMatchObject({
+      id: companyId,
+      name: 'NovaTech Solutions',
+      industryKey: 'TECHNOLOGY',
+      address: 'Ho Chi Minh City',
+      jobCount: 3,
+      currentRecruiter: {
+        id: recruiterId,
+        displayName: 'Synthetic Recruiter',
+        email: 'recruiter@example.test',
+        status: 'ACTIVE',
+      },
+    });
+    expect(prisma.company.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { name: { contains: 'NovaTech', mode: 'insensitive' } },
+    }));
+  });
+
+  it('searches active and inactive Recruiter accounts by name or email', async () => {
+    const { app, prisma } = createHarness();
+    prisma.user.findMany.mockResolvedValue([{
+      id: recruiterId,
+      displayName: 'Synthetic Recruiter',
+      email: 'recruiter@example.test',
+      role: 'RECRUITER',
+      status: 'LOCKED',
+    }]);
+    prisma.user.count.mockResolvedValue(1);
+
+    const response = await request(app)
+      .get('/api/v1/admin/recruiters')
+      .query({ q: 'Synthetic', page: 1, pageSize: 10 })
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data[0]).toMatchObject({
+      id: recruiterId,
+      displayName: 'Synthetic Recruiter',
+      email: 'recruiter@example.test',
+      status: 'LOCKED',
+    });
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        role: 'RECRUITER',
+        OR: expect.arrayContaining([
+          { displayName: { contains: 'Synthetic', mode: 'insensitive' } },
+          { email: { contains: 'Synthetic', mode: 'insensitive' } },
+        ]),
+      }),
+    }));
+  });
+
+  it('lists Admin status and CAN_CREATE_ADMIN only for authorized Admins', async () => {
+    const { app, prisma } = createHarness();
+    prisma.adminPermission.findFirst.mockResolvedValue({ id: 'grant-1' });
+    prisma.user.findMany.mockResolvedValue([
+      {
+        id: adminId,
+        displayName: 'Authorized Admin',
+        email: 'admin@example.test',
+        status: 'ACTIVE',
+        adminPermissions: [{ code: 'CAN_CREATE_ADMIN' }],
+      },
+      {
+        id: '11000000-0000-4000-8000-000000000001',
+        displayName: 'Read-only Admin',
+        email: 'read-only@example.test',
+        status: 'LOCKED',
+        adminPermissions: [],
+      },
+    ]);
+    prisma.user.count.mockResolvedValue(2);
+
+    const response = await request(app)
+      .get('/api/v1/admin/users')
+      .query({ q: 'Admin', page: 1, pageSize: 10 })
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual([
+      expect.objectContaining({
+        id: adminId,
+        displayName: 'Authorized Admin',
+        email: 'admin@example.test',
+        status: 'ACTIVE',
+        canCreateAdmin: true,
+      }),
+      expect.objectContaining({
+        displayName: 'Read-only Admin',
+        status: 'LOCKED',
+        canCreateAdmin: false,
+      }),
+    ]);
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ role: 'ADMIN' }),
+      select: expect.objectContaining({ adminPermissions: expect.any(Object) }),
+    }));
+  });
+
+  it('denies the Admin directory to Admins without CAN_CREATE_ADMIN', async () => {
+    const { app, prisma } = createHarness();
+
+    const response = await request(app)
+      .get('/api/v1/admin/users')
+      .set('Authorization', 'Bearer valid-token');
+
+    expect(response.status).toBe(403);
+    expect(prisma.user.findMany).not.toHaveBeenCalled();
   });
 });

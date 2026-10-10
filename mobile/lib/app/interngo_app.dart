@@ -20,6 +20,7 @@ import '../features/applications/application_screens.dart';
 import '../features/applications/application_pdf_viewer.dart';
 import '../features/interviews/interview_screens.dart';
 import '../features/admin/admin_audit_screen.dart';
+import '../features/admin/admin_operations_screen.dart';
 import 'theme.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -240,6 +241,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin/audit-logs',
         builder: (context, state) => const AdminAuditScreen(),
+      ),
+      GoRoute(
+        path: '/admin/company-transfer',
+        builder: (context, state) => const AdminCompanyTransferScreen(),
+      ),
+      GoRoute(
+        path: '/admin/capabilities',
+        builder: (context, state) => const AdminCapabilitiesScreen(),
       ),
     ],
   );

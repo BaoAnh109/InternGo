@@ -1246,6 +1246,84 @@ paths:
         '200': {description: Ownership and linked access transferred atomically and audited.}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /v1/admin/companies:
+    get:
+      tags: [Reports and Admin]
+      operationId: searchAdminCompanies
+      x-allowed-roles: [ADMIN]
+      description: Lists Companies for an Admin to select for ownership transfer. Each result shows its sole current Recruiter owner when exactly one exists, the owner account status, Company address/industry, and Job count.
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 200}, description: Case-insensitive Company name search.}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Company directory page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta, requestId]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, industryKey, address, updatedAt, jobCount, currentRecruiter]
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        industryKey: {type: string}
+                        address: {type: string}
+                        updatedAt: {type: string, format: date-time}
+                        jobCount: {type: integer, minimum: 0}
+                        currentRecruiter:
+                          oneOf:
+                            - type: object
+                              required: [id, displayName, email, status]
+                              properties:
+                                id: {type: string, format: uuid}
+                                displayName: {type: string}
+                                email: {type: string, format: email}
+                                status: {$ref: '#/components/schemas/AccountStatus'}
+                            - {type: 'null'}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+                  requestId: {type: string, format: uuid}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/admin/recruiters:
+    get:
+      tags: [Reports and Admin]
+      operationId: searchAdminRecruiters
+      x-allowed-roles: [ADMIN]
+      description: Lists Recruiter accounts for Company ownership transfer, including locked/disabled status so an Admin can choose only an eligible active Recruiter.
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 200}, description: Case-insensitive display name or email search.}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Recruiter directory page.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta, requestId]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName, email, status]
+                      properties:
+                        id: {type: string, format: uuid}
+                        displayName: {type: string}
+                        email: {type: string, format: email}
+                        status: {$ref: '#/components/schemas/AccountStatus'}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+                  requestId: {type: string, format: uuid}
+        '403': {$ref: '#/components/responses/Forbidden'}
   /v1/admin/jobs/{jobId}/moderation:
     patch:
       tags: [Reports and Admin]
@@ -1268,6 +1346,39 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
   /v1/admin/users:
+    get:
+      tags: [Reports and Admin]
+      operationId: listAdminUsers
+      x-allowed-roles: [ADMIN]
+      description: Requires CAN_CREATE_ADMIN. Lists Admin display name, email, account status, and whether the explicitly supported CAN_CREATE_ADMIN capability is currently granted.
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 200}, description: Case-insensitive display name or email search.}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200':
+          description: Admin directory page and current capability state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data, meta, requestId]
+                properties:
+                  success: {type: boolean, const: true}
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, displayName, email, status, canCreateAdmin]
+                      properties:
+                        id: {type: string, format: uuid}
+                        displayName: {type: string}
+                        email: {type: string, format: email}
+                        status: {$ref: '#/components/schemas/AccountStatus'}
+                        canCreateAdmin: {type: boolean}
+                  meta: {$ref: '#/components/schemas/PageMeta'}
+                  requestId: {type: string, format: uuid}
+        '403': {$ref: '#/components/responses/Forbidden'}
     post:
       tags: [Reports and Admin]
       operationId: createAdminUser

@@ -19,7 +19,7 @@ JobType/WorkMode/industry/education/Interview-mode options come from the configu
 | Recruiter Interviews | Schedule/edit (R-12), candidate reschedule review, attendance, evaluation form/history, versioned internal notes | Notes are visible only to the current Company owner; no Candidate access. No reschedule decline action until BIZ-04 closes; evaluation exactly five named scores 1–5 and immutable. |
 | Recruiter chat | Conversation list (R-14)/thread (R-15) | Only relevant current-Company conversations; enforce lock and Job/Application read-only conditions. |
 | Recruiter reports | Published moderation notice/reason | Never expose raw report, reporter identity or evidence without explicit authorization. |
-| Admin | Admin home, report queue/detail, evidence viewer, moderation action, Job hide/restore, Recruiter lock/unlock, Company transfer, Admin permissions, audit history | Every sensitive mutation requires appropriate capability/reason and audit; case Chat is read-only and audited. |
+| Admin | Admin home, report queue/detail, evidence viewer, moderation action, Job hide/restore, Recruiter lock/unlock, searchable Company transfer, Admin directory/status/capability, audit history | Every sensitive mutation requires appropriate capability/reason and audit; case Chat is read-only and audited. Company transfer selects a Company with current owner and Job count, then an eligible Recruiter with ID, email and account status; confirmation is required. Admin directory/status/capability and grant/revoke are visible only to an Admin with `CAN_CREATE_ADMIN`; v1 exposes no capability beyond `CAN_CREATE_ADMIN`. |
 | System states | Loading, empty, offline, access revoked, account locked, maintenance, generic error | Stable error-code mapping; deep links refetch and reauthorize. |
 
 ## Navigation outline
@@ -30,7 +30,7 @@ JobType/WorkMode/industry/education/Interview-mode options come from the configu
 
 ## Handoff gaps
 
-The PDF is a visual handoff rather than a complete Admin or state-coverage design. Admin report moderation, evidence viewing, audit history, read-only case Chat, and Interview `NOT_HELD`, `COMPLETED`, Evaluation and history are implemented. Admin Company-transfer and capability-management screens still need an authorized discovery workflow; the current API has no Admin directory/list endpoint, and capability delegation remains open under BIZ-08. Use the established tokens and do not add business transitions beyond the state machine.
+The PDF is a visual handoff rather than a complete Admin or state-coverage design. Admin report moderation, evidence viewing, audit history, read-only case Chat, Interview `NOT_HELD`, `COMPLETED`, Evaluation and history, Company transfer, and the minimal `CAN_CREATE_ADMIN` screen are implemented. Admin directory endpoints support Company and Recruiter selection and expose Admin status/current `CAN_CREATE_ADMIN` to authorized operators. The directory does not add or imply any new business capability; future capability delegation remains open under BIZ-08. Use the established tokens and do not add business transitions beyond the state machine.
 
 The Apply consent checkbox is a temporary development copy labeled as unapproved. Replace it only after BIZ-12 supplies approved policy text, versioning, and legal basis.
 
