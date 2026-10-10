@@ -299,13 +299,18 @@ class _CompanyManagementScreenState
                           ),
                           DropdownButtonFormField<String?>(
                             initialValue: _industry,
+                            isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Lĩnh vực',
                             ),
                             items: [
                               const DropdownMenuItem<String?>(
                                 value: null,
-                                child: Text('Chọn lĩnh vực'),
+                                child: Text(
+                                  'Chọn lĩnh vực',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               ...industries.map(
                                 (item) => DropdownMenuItem<String?>(
@@ -313,6 +318,8 @@ class _CompanyManagementScreenState
                                   child: Text(
                                     item['label'] as String? ??
                                         item['key'] as String,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ),
