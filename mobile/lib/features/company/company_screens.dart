@@ -253,6 +253,8 @@ class _CompanyManagementScreenState
                   if (_companies.length > 1)
                     DropdownButtonFormField<String>(
                       initialValue: _selectedCompanyId,
+                      isDense: false,
+                      isExpanded: true,
                       decoration: const InputDecoration(
                         labelText: 'Công ty đang quản lý',
                       ),
@@ -299,6 +301,7 @@ class _CompanyManagementScreenState
                           ),
                           DropdownButtonFormField<String?>(
                             initialValue: _industry,
+                            isDense: false,
                             isExpanded: true,
                             decoration: const InputDecoration(
                               labelText: 'Lĩnh vực',
@@ -306,11 +309,7 @@ class _CompanyManagementScreenState
                             items: [
                               const DropdownMenuItem<String?>(
                                 value: null,
-                                child: Text(
-                                  'Chọn lĩnh vực',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                child: Text('Chọn lĩnh vực'),
                               ),
                               ...industries.map(
                                 (item) => DropdownMenuItem<String?>(
@@ -318,8 +317,6 @@ class _CompanyManagementScreenState
                                   child: Text(
                                     item['label'] as String? ??
                                         item['key'] as String,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                               ),
