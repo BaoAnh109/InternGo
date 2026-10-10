@@ -682,7 +682,7 @@ Future<(String, String?)?> _reasonDialog(
   required Map<String, String> codes,
 }) async {
   var code = codes.keys.first;
-  final detail = TextEditingController();
+  var detail = '';
   final result = await showDialog<(String, String?)>(
     context: context,
     builder: (context) => StatefulBuilder(
@@ -705,9 +705,9 @@ Future<(String, String?)?> _reasonDialog(
             ),
             if (code == 'OTHER')
               TextField(
-                controller: detail,
                 maxLines: 3,
                 decoration: const InputDecoration(labelText: 'Mô tả lý do'),
+                onChanged: (value) => detail = value,
               ),
           ],
         ),
@@ -718,8 +718,8 @@ Future<(String, String?)?> _reasonDialog(
           ),
           FilledButton(
             onPressed: () {
-              if (code == 'OTHER' && detail.text.trim().isEmpty) return;
-              Navigator.pop(context, (code, detail.text.trim()));
+              if (code == 'OTHER' && detail.trim().isEmpty) return;
+              Navigator.pop(context, (code, detail.trim()));
             },
             child: const Text('Xác nhận'),
           ),
@@ -727,7 +727,6 @@ Future<(String, String?)?> _reasonDialog(
       ),
     ),
   );
-  detail.dispose();
   return result;
 }
 
