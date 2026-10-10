@@ -71,8 +71,8 @@ void main() {
           ..httpClientAdapter = adapter,
       );
 
-    expect(
-      () => InterviewRepository(api).requestReschedule(
+      expect(
+        () => InterviewRepository(api).requestReschedule(
           token: 'firebase-token',
           interviewId: 'interview-1',
           start: DateTime(2020, 1, 1, 9),
@@ -100,8 +100,8 @@ void main() {
           ..httpClientAdapter = adapter,
       );
 
-    expect(
-      () => InterviewRepository(api).changeSchedule(
+      expect(
+        () => InterviewRepository(api).changeSchedule(
           token: 'firebase-token',
           interviewId: 'interview-1',
           start: DateTime(2020, 1, 1, 9),

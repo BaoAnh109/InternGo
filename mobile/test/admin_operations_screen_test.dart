@@ -16,22 +16,22 @@ void main() {
         _app(repository, const AdminCompanyTransferScreen()),
       );
 
-    expect(find.widgetWithText(FilledButton, 'Tìm công ty'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, 'Tìm công ty'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('NovaTech Solutions'), findsOneWidget);
-    expect(find.textContaining('Current Recruiter'), findsOneWidget);
-    await tester.tap(find.text('NovaTech Solutions'));
-    await tester.pump();
-    expect(
-      find.widgetWithText(FilledButton, 'Tìm nhà tuyển dụng'),
-      findsOneWidget,
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'Tìm nhà tuyển dụng'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Target Recruiter'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Tìm công ty'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Tìm công ty'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('NovaTech Solutions'), findsOneWidget);
+      expect(find.textContaining('Current Recruiter'), findsOneWidget);
+      await tester.tap(find.text('NovaTech Solutions'));
+      await tester.pump();
+      expect(
+        find.widgetWithText(FilledButton, 'Tìm nhà tuyển dụng'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Tìm nhà tuyển dụng'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Target Recruiter'), findsOneWidget);
       expect(find.text('Company ID'), findsNothing);
     },
   );
