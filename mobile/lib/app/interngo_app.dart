@@ -77,6 +77,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const CandidateJobsScreen(),
       ),
       GoRoute(
+        path: '/candidate/saved',
+        builder: (context, state) =>
+            const CandidateJobsScreen(showSavedOnly: true),
+      ),
+      GoRoute(
         path: '/candidate/profile',
         builder: (context, state) => const CandidateProfileScreen(),
       ),

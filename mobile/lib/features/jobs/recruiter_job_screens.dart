@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import '../company/company_providers.dart';
 import 'jobs_providers.dart';
@@ -231,6 +233,10 @@ class _RecruiterJobsScreenState extends ConsumerState<RecruiterJobsScreen> {
               ],
             ),
           ),
+    bottomNavigationBar: const InternGoNavigationBar(
+      role: UserRole.recruiter,
+      selectedIndex: 1,
+    ),
   );
 }
 

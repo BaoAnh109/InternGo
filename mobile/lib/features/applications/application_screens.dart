@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
@@ -293,6 +294,10 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
           ),
         );
       },
+    ),
+    bottomNavigationBar: InternGoNavigationBar(
+      role: widget.role,
+      selectedIndex: 2,
     ),
   );
 }

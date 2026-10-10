@@ -7,6 +7,20 @@ $env:TEMP = $tempRoot
 $env:TMP = $tempRoot
 $env:FIREBASE_CLI_DISABLE_UPDATE_CHECK = '1'
 $env:CI = '1'
+
+# Firebase Emulator needs JDK 21+, and Windows may resolve an older Java first.
+$javaHome = $env:JAVA_HOME
+if (-not $javaHome) {
+    $javaHome = [Environment]::GetEnvironmentVariable('JAVA_HOME', 'User')
+}
+if ($javaHome) {
+    $javaBin = Join-Path $javaHome 'bin'
+    if (Test-Path -LiteralPath (Join-Path $javaBin 'java.exe')) {
+        $env:JAVA_HOME = $javaHome
+        $env:PATH = $javaBin + ';' + $env:PATH
+    }
+}
+
 $firebase = Get-Command firebase.cmd -ErrorAction Stop
 
 Push-Location $repoRoot

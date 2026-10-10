@@ -64,7 +64,11 @@ void main() {
       'Tải lại danh sách',
       'Đăng xuất',
     ]) {
-      expect(find.text(destination), findsOneWidget, reason: destination);
+      final menuItemText = find.ancestor(
+        of: find.text(destination),
+        matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      );
+      expect(menuItemText, findsOneWidget, reason: destination);
     }
   });
 }
