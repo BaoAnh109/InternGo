@@ -5,7 +5,10 @@ enum AppEnvironment { development, production }
 
 abstract final class BuildEnvironment {
   /// Set this to the backend API base, including its `/api` prefix.
-  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const apiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:4000/api',
+  );
   static const _firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const _firebaseAppId = String.fromEnvironment('FIREBASE_APP_ID');
   static const _firebaseMessagingSenderId = String.fromEnvironment(
@@ -22,11 +25,11 @@ abstract final class BuildEnvironment {
   );
   static const _environment = String.fromEnvironment(
     'APP_ENV',
-    defaultValue: 'production',
+    defaultValue: 'development',
   );
   static const _useFirebaseAuthEmulator = bool.fromEnvironment(
     'USE_FIREBASE_AUTH_EMULATOR',
-    defaultValue: false,
+    defaultValue: true,
   );
   static const firebaseAuthEmulatorHost = String.fromEnvironment(
     'FIREBASE_AUTH_EMULATOR_HOST',
