@@ -146,6 +146,15 @@ if ($apiRunning) {
     }
 }
 
+# Dong bo du lieu mau (db:seed) vao ca Database & Firebase Emulator
+Write-Host "      Dang kiem tra va dong bo du lieu mau (npm run db:seed)..." -NoNewline -ForegroundColor Gray
+try {
+    $null = npm --prefix "$repoRoot\backend" run db:seed 2>&1
+    Write-Host " [OK] Du lieu da dong bo!" -ForegroundColor Green
+} catch {
+    Write-Host " [!] Bo qua seed..." -ForegroundColor Yellow
+}
+
 # 5. Kiem tra & khoi dong Android Emulator / Thiet bi
 Write-Host "[5/5] Kiem tra Android Emulator / Thiet bi..." -NoNewline
 $adb = "adb"
