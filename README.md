@@ -1,287 +1,307 @@
-# InternGo
+# InternGo - Nền Tảng Kết Nối & Quản Lý Thực Tập (Mobile App)
 
-InternGo là ứng dụng Android hỗ trợ tìm kiếm và quản lý cơ hội thực tập. Ứng dụng Flutter kết nối với API Node.js qua REST và Socket.IO; PostgreSQL lưu dữ liệu nghiệp vụ, Firebase quản lý danh tính và tệp riêng tư.
+[![Flutter](https://img.shields.io/badge/Flutter-3.47+-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Dart](https://img.shields.io/badge/Dart-3.13+-0175C2?logo=dart&logoColor=white)](https://dart.dev)
+[![Node.js](https://img.shields.io/badge/Node.js-24+-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.8+-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Firebase](https://img.shields.io/badge/Firebase-Emulator_Suite-FFCA28?logo=firebase&logoColor=black)](https://firebase.google.com)
+[![Socket.IO](https://img.shields.io/badge/Socket.IO-Realtime-010101?logo=socketdotio&logoColor=white)](https://socket.io)
 
-> **Trạng thái:** repository hiện chạy được trong môi trường phát triển cục bộ. Tài khoản Firebase thật, Brevo, Neon, Render và ký APK phát hành chưa được cấu hình. Các luồng còn cần nghiệm thu và quyết định nghiệp vụ đang mở được ghi trong [tiến độ](docs/progress.md) và [danh sách open items](docs/open-items.md).
+**InternGo** là ứng dụng di động Android kết hợp hệ thống Backend toàn diện, hỗ trợ sinh viên tìm kiếm cơ hội thực tập, nộp hồ sơ, kết nối phỏng vấn và trao đổi trực tiếp với nhà tuyển dụng trong thời gian thực.
 
-## Mục lục
-
-- [Tính năng và vai trò](#tính-năng-và-vai-trò)
-- [Kiến trúc](#kiến-trúc)
-- [Cấu trúc repository](#cấu-trúc-repository)
-- [Yêu cầu môi trường](#yêu-cầu-môi-trường)
-- [Chạy ứng dụng tại máy phát triển](#chạy-ứng-dụng-tại-máy-phát-triển)
-- [Tài khoản và dữ liệu demo](#tài-khoản-và-dữ-liệu-demo)
-- [API, realtime và database](#api-realtime-và-database)
-- [Kiểm tra và build APK](#kiểm-tra-và-build-apk)
-- [Cấu hình môi trường staging/production](#cấu-hình-môi-trường-stagingproduction)
-- [Tài liệu dự án](#tài-liệu-dự-án)
-
-## Tính năng và vai trò
-
-Repository có các lát chức năng chính sau. Mức độ nghiệm thu từng luồng được cập nhật trong [`docs/progress.md`](docs/progress.md).
-
-| Vai trò | Chức năng chính |
-| --- | --- |
-| Candidate | Hồ sơ và CV; khám phá, lưu và xem Job; gửi Application kèm snapshot hồ sơ; theo dõi Application và Interview; Chat, thông báo và gửi Job Report. |
-| Recruiter | Quản lý Company và Job; xem, xử lý Application; lên lịch Interview và ghi Evaluation; Chat với Candidate theo quyền truy cập. |
-| Admin | Xử lý Job Report, kiểm duyệt Job và thao tác quản trị có audit theo quyền được cấp. Tài khoản Admin demo không có capability mặc định. |
-
-API kiểm tra danh tính Firebase, vai trò, trạng thái tài khoản, quyền sở hữu tài nguyên và trạng thái nghiệp vụ ở phía server. Việc ẩn một nút trên Flutter không thay thế kiểm tra quyền ở backend. CV, snapshot PDF và bằng chứng Report dùng quyền truy cập riêng tư.
-
-## Kiến trúc
-
-```mermaid
-flowchart LR
-  App[Flutter Android] -->|REST + Firebase ID token| API[Node.js / Express / TypeScript]
-  App <-->|Socket.IO| API
-  API --> DB[(PostgreSQL)]
-  API --> Auth[Firebase Authentication]
-  API --> Store[Firebase Storage riêng tư]
-  API --> Mail[Brevo gửi OTP]
-  Worker[Scheduler / outbox worker] --> DB
-  Worker --> Push[Firebase Cloud Messaging]
-```
-
-- **Mobile:** Flutter, Riverpod, GoRouter, Dio, Firebase Auth/Messaging và Socket.IO.
-- **Backend:** Node.js 24+, Express 5, TypeScript, Prisma, PostgreSQL, Socket.IO; worker riêng xử lý hết hạn và outbox.
-- **Dịch vụ tích hợp:** Firebase Authentication, Firebase Storage riêng tư, Firebase Cloud Messaging và Brevo cho email OTP.
-- **Cục bộ:** PostgreSQL 17 (Docker hoặc dịch vụ local), Firebase Auth/Storage Emulator và Android Emulator.
-- **Dự kiến triển khai:** PostgreSQL trên Neon, API và worker trên Render, Firebase và Brevo theo từng môi trường. Xem [sơ đồ hệ thống](docs/architecture/system-architecture.md).
-
-## Cấu trúc repository
-
-```text
-.
-├── backend/                 # REST API, Socket.IO, worker, Prisma và seed
-├── mobile/                  # Flutter app Android
-├── database/                # PostgreSQL Docker Compose cho phát triển
-├── scripts/                 # PowerShell setup, emulator và Android
-├── docs/
-│   ├── reference/           # Tài liệu nghiệp vụ và UI gốc
-│   ├── business/            # Rules, enums, state machines, authorization
-│   ├── database/            # ERD v1 và schema
-│   ├── api/                 # OpenAPI v1, lỗi và realtime contract
-│   ├── architecture/        # Kiến trúc và bảo mật
-│   ├── deployment/          # Hướng dẫn local, Firebase, Neon, Render, APK
-│   ├── adr/                 # Quyết định kỹ thuật
-│   └── ui/                  # Design system và screen map
-├── firebase.json            # Auth và Storage Emulator
-├── storage.rules            # Firebase Storage rules
-└── .env.example             # Danh sách biến cấu hình mẫu
-```
-
-## Yêu cầu môi trường
-
-Các phiên bản đã dùng để chạy nghiệm thu cục bộ được ghi trong `docs/progress.md`. Cấu hình hiện tại dùng:
-
-- Windows 10/11 và PowerShell 7+.
-- Node.js 24 và npm 11.
-- Flutter 3.47+, Dart 3.13.2+.
-- JDK tương thích Android Gradle Plugin trong `mobile/android/`, Android SDK và Android Emulator hoặc thiết bị Android.
-- PostgreSQL 17 hoặc Docker Desktop với Docker Compose.
-- Firebase CLI (`firebase-tools`) để chạy Auth/Storage Emulator.
-
-Không cần Firebase cloud credentials hay `firebase login` khi chỉ chạy emulator local. Khuyến nghị dùng Android Emulator API 34 cho luồng đã nghiệm thu.
-
-## Chạy ứng dụng tại máy phát triển
-
-### ⚡ Khởi động và Tắt dự án nhanh (1-Click)
-
-Dự án đã tích hợp sẵn 2 file tiện ích ở thư mục gốc giúp bạn thao tác chỉ với 1 cú click chuột:
-
-- **Khởi động dự án:** Nhấp đúp chuột vào file **`CHAY_DU_AN.bat`**. Hệ thống sẽ tự động cấu hình `.env`, kiểm tra thư viện, kích hoạt PostgreSQL, mở Firebase Emulators, khởi động Backend API, đồng bộ dữ liệu mẫu (seed), bật máy ảo Android và chạy ứng dụng Flutter.
-- **Tắt toàn bộ dự án:** Nhấp đúp chuột vào file **`TAT_DU_AN.bat`**. Hệ thống sẽ tự động dừng Backend API, tắt Firebase Emulators, đóng ứng dụng Flutter trên thiết bị, tùy chọn tắt máy ảo Android và giải phóng toàn bộ RAM, Port.
+Dự án được xây dựng theo kiến trúc phân tầng hiện đại: **Flutter (Client)** kết nối với **Node.js / Express REST API & Socket.IO (Server)**, cơ sở dữ liệu quan hệ **PostgreSQL 17**, xác thực & lưu trữ bảo mật qua **Firebase Suite**.
 
 ---
 
-> Các bước thủ công chi tiết bên dưới dành cho việc tùy biến từng phần qua PowerShell (từ thư mục gốc repository):
+## ⚡ 1. Khởi động và Tắt dự án nhanh (1-Click)
 
-### 1. Tạo cấu hình local
+Dự án đã được tích hợp sẵn 2 script tự động hóa ở thư mục gốc giúp giảng viên và người đánh giá có thể **chạy và tắt toàn bộ hệ sinh thái mà không cần gõ lệnh thủ công**:
 
+### 🚀 Khởi động dự án: `CHAY_DU_AN.bat`
+Chỉ cần **nhấp đúp chuột** vào file [CHAY_DU_AN.bat](file:///d:/HK1/Mobile/DoAn/CHAY_DU_AN.bat). Script sẽ tự động:
+1. Tạo file cấu hình môi trường `.env` nếu chưa có.
+2. Kiểm tra và cài đặt dependencies cho Backend (`npm install`) và Flutter (`flutter pub get`).
+3. Tự động kiểm tra và khởi động dịch vụ cơ sở dữ liệu **PostgreSQL** (Port `5432`).
+4. Khởi động **Firebase Emulators** (Port `9099` Auth, Port `9199` Storage).
+5. Khởi động **Backend API Server** (Port `4000`) và tự động nạp dữ liệu mẫu (`db:seed`).
+6. Bật **Máy ảo Android** (Android Emulator) và tự động biên dịch, khởi chạy ứng dụng **Flutter**.
+
+### 🛑 Tắt toàn bộ dự án: `TAT_DU_AN.bat`
+Khi muốn kết thúc phiên làm việc, **nhấp đúp chuột** vào file [TAT_DU_AN.bat](file:///d:/HK1/Mobile/DoAn/TAT_DU_AN.bat). Script sẽ tự động:
+1. Dừng tiến trình Backend API (Port `4000`).
+2. Dừng Firebase Emulators (Port `9099`, `9199`, `4400`).
+3. Đóng các cửa sổ console dịch vụ của InternGo.
+4. Đóng ứng dụng InternGo trên thiết bị Android.
+5. Tùy chọn tắt máy ảo Android để giải phóng 3 - 6GB RAM cho máy tính.
+
+---
+
+## 🔑 2. Tài khoản Demo & Dữ liệu mẫu (Seed Data)
+
+Hệ thống đã nạp sẵn bộ dữ liệu thử nghiệm phong phú (các công ty công nghệ, tin tuyển dụng, CV mẫu, lịch phỏng vấn, tin nhắn chat và báo cáo vi phạm):
+
+| Vai trò | Họ tên hiển thị | Email đăng nhập | Mật khẩu phát triển |
+| :--- | :--- | :--- | :--- |
+| **Ứng viên (Candidate)** | Nguyễn Minh Anh | `candidate@interngo.dev` | `Candidate123!` |
+| **Nhà tuyển dụng (Recruiter)** | Trần Hoàng Nam | `recruiter@interngo.dev` | `Recruiter123!` |
+| **Quản trị viên (Admin)** | InternGo Demo Admin | `admin@interngo.dev` | `Admin123!` |
+
+> [!IMPORTANT]
+> **Lưu ý khi nhập mật khẩu trên ứng dụng:**
+> - Hãy chuyển bộ gõ tiếng Việt (Unikey / EVKey) sang chế độ **tiếng Anh [E]** trước khi gõ để tránh bị gõ nhầm ký tự hoặc dính dấu tiếng Việt vào mật khẩu (`Candidate123!`).
+> - Lưu ý gõ đúng tên miền email là **`@interngo.dev`** (có chữ `n`).
+> - Nếu màn hình đang ở trang **Tạo tài khoản** (Đăng ký), bấm vào dòng chữ **"Đã có tài khoản? Đăng nhập"** ở dưới cùng để đăng nhập.
+
+---
+
+## 📱 3. Các tính năng chính theo vai trò
+
+```
+                          ┌──────────────────────────┐
+                          │     HỆ THỐNG INTERNGO    │
+                          └─────────────┬────────────┘
+         ┌──────────────────────────────┼──────────────────────────────┐
+         ▼                              ▼                              ▼
+  [ ỨNG VIÊN ]                  [ NHÀ TUYỂN DỤNG ]              [ QUẢN TRỊ VIÊN ]
+  • Tìm kiếm & lọc tin          • Quản lý hồ sơ doanh nghiệp    • Kiểm duyệt tin tuyển dụng
+  • Nộp hồ sơ & snapshot PDF    • Đăng tin & quản lý tin đăng   • Xử lý báo cáo vi phạm
+  • Quản lý CV & kỹ năng        • Xem & sàng lọc đơn ứng tuyển  • Nhật ký hệ thống (Audit)
+  • Theo dõi lịch phỏng vấn     • Đặt lịch phỏng vấn & chấm điểm• Quản lý tài khoản
+  • Chat trực tiếp với HR       • Chat trực tiếp với ứng viên   • Thống kê hệ thống
+  • Nhận thông báo In-App       • Nhận thông báo thời gian thực
+```
+
+### 👨‍🎓 Ứng viên (Candidate)
+- **Hồ sơ cá nhân & CV số:** Quản lý thông tin học vấn, kỹ năng, mục tiêu nghề nghiệp và xuất bản bản sao CV dạng PDF snapshot.
+- **Khám phá việc làm:** Tìm kiếm việc làm thực tập theo từ khóa, ngành nghề, địa điểm, chế độ làm việc và mức trợ cấp.
+- **Quy trình nộp đơn (Application):** Nộp hồ sơ ứng tuyển kèm lời giới thiệu và CV số; theo dõi tiến trình xét duyệt từ lúc nhận đơn đến phỏng vấn.
+- **Lịch phỏng vấn:** Nhận thông báo lịch hẹn, xem hình thức (Online/Trực tiếp) và thông tin liên hệ.
+- **Chat thời gian thực:** Trao đổi trực tiếp 1-1 với đại diện nhà tuyển dụng qua Socket.IO.
+- **Lưu tin & Báo cáo:** Đánh dấu tin thực tập quan tâm, gửi báo cáo vi phạm nếu phát hiện tin tuyển dụng sai sự thật.
+
+### 🏢 Nhà tuyển dụng (Recruiter)
+- **Quản lý công ty:** Cập nhật thông tin doanh nghiệp, logo, mô tả văn hóa và quy mô.
+- **Quản lý tin tuyển dụng:** Tạo mới, chỉnh sửa, đóng/mở tin tuyển dụng và thiết lập yêu cầu công việc.
+- **Xét duyệt ứng viên:** Xem danh sách hồ sơ ứng tuyển, tải snapshot PDF của ứng viên, chuyển trạng thái đơn (Đã nhận, Đang xem xét, Mời phỏng vấn, Từ chối).
+- **Điều phối phỏng vấn:** Thiết lập lịch phỏng vấn, cập nhật thời gian, địa điểm/link họp và ghi chú đánh giá kết quả sau phỏng vấn.
+- **Giao tiếp tuyển dụng:** Nhắn tin trực tiếp với các ứng viên đã nộp đơn vào công ty.
+
+### 🛡️ Quản trị viên (Admin)
+- **Kiểm duyệt tin tuyển dụng:** Rà soát nội dung tin đăng của doanh nghiệp trước khi hiển thị công khai.
+- **Xử lý khiếu nại & Báo cáo (Job Report):** Tiếp nhận và xử lý báo cáo sai phạm từ ứng viên đối với tin đăng hoặc doanh nghiệp.
+- **Audit Logging:** Ghi vết mọi hành động quản trị quan trọng để đảm bảo tính minh bạch và an toàn dữ liệu.
+
+---
+
+## 🏗️ 4. Kiến trúc hệ thống & Công nghệ
+
+```mermaid
+flowchart TD
+  subgraph Client [Tầng Mobile App - Flutter]
+    App[Flutter Android App]
+    RP[State Management: Riverpod]
+    Router[Navigation: GoRouter]
+    HTTP[Network: Dio Client]
+    SocketClient[Realtime: Socket.IO Client]
+  end
+
+  subgraph Server [Tầng Máy Chủ - Node.js API]
+    API[Express 5 / TypeScript Server]
+    AuthGuard[Firebase ID Token Auth Middleware]
+    RBAC[Phân quyền Role & Capability Guard]
+    SocketServer[Socket.IO Gateway]
+    PrismaORM[Prisma ORM]
+    Worker[Background Worker / Scheduler]
+  end
+
+  subgraph Services [Cơ Sở Dữ Liệu & Dịch Vụ]
+    DB[(PostgreSQL 17 Database)]
+    FBAuth[Firebase Auth Emulator :9099]
+    FBStore[Firebase Storage Emulator :9199]
+  end
+
+  App --> HTTP
+  HTTP -->|REST Request + Firebase Token| API
+  App --> SocketClient
+  SocketClient <-->|WebSocket Realtime| SocketServer
+  
+  API --> AuthGuard
+  AuthGuard -->|Verify Token| FBAuth
+  API --> RBAC
+  API --> PrismaORM
+  PrismaORM --> DB
+  API --> FBStore
+  Worker --> DB
+```
+
+### Công nghệ cốt lõi:
+- **Mobile Client:**
+  - **Flutter & Dart:** Đảm bảo hiệu năng mượt mà 60fps trên Android với Impeller rendering engine.
+  - **Flutter Riverpod:** Quản lý state hướng dữ liệu phản ứng (reactive), tự động đồng bộ hóa phiên đăng nhập và cache.
+  - **GoRouter:** Quản lý điều hướng khai báo (declarative routing) với chính sách phân quyền tự động theo vai trò người dùng.
+  - **Dio:** HTTP client xử lý tự động gắn Firebase ID Token vào Bearer Authorization header.
+  - **Socket.IO Client:** Nhận và gửi tin nhắn chat, thông báo tức thì không cần polling.
+- **Backend API:**
+  - **Node.js & Express 5:** Xử lý các REST endpoint hiệu năng cao với TypeScript nghiêm ngặt.
+  - **Prisma ORM:** Định nghĩa cấu trúc dữ liệu schema nhất quán, migration an toàn và query tối ưu.
+  - **Socket.IO Server:** Quản lý phòng chat, trạng thái trực tuyến và tin nhắn thời gian thực.
+  - **Worker/Scheduler:** Xử lý tự động đóng các tin tuyển dụng và lịch phỏng vấn đã quá hạn.
+- **Cơ sở dữ liệu & Dịch vụ:**
+  - **PostgreSQL 17:** Cơ sở dữ liệu quan hệ ACID mạnh mẽ, lưu trữ toàn bộ người dùng, công ty, tin tuyển dụng, đơn ứng tuyển, tin nhắn và audit log.
+  - **Firebase Auth Emulator (Port 9099):** Xác thực người dùng, cấp và kiểm tra JWT ID token cục bộ hoàn toàn miễn phí.
+  - **Firebase Storage Emulator (Port 9199):** Lưu trữ file CV PDF riêng tư.
+
+---
+
+## 📂 5. Cấu trúc thư mục dự án
+
+```text
+.
+├── CHAY_DU_AN.bat             # [1-CLICK] Khởi động tự động toàn bộ hệ thống
+├── TAT_DU_AN.bat              # [1-CLICK] Tắt và giải phóng toàn bộ dịch vụ
+├── backend/                   # Mã nguồn Backend API & Worker
+│   ├── prisma/                # Schema database & các file Migration SQL
+│   │   ├── schema.prisma      # Định nghĩa mô hình dữ liệu Prisma
+│   │   └── migrations/        # Lịch sử các bản migration đã kiểm duyệt
+│   ├── src/                   # Source code TypeScript
+│   │   ├── modules/           # Các module nghiệp vụ (auth, jobs, apps, chat...)
+│   │   ├── server.ts          # Điểm khởi động Express server
+│   │   └── worker.ts          # Tiến trình worker chạy ngầm
+│   └── package.json           # Thư viện & kịch bản npm
+├── mobile/                    # Mã nguồn ứng dụng Flutter Android
+│   ├── android/               # Cấu hình Native Android, Gradle
+│   ├── lib/                   # Source code Dart
+│   │   ├── app/               # Điểm khởi động app, GoRouter
+│   │   ├── core/              # Config, theme, mạng, tiện ích dùng chung
+│   │   └── features/          # Giao diện & logic theo tính năng (auth, jobs, chat...)
+│   └── pubspec.yaml           # Dependencies Flutter
+├── database/                  # Cấu hình Docker Compose cho PostgreSQL 17
+│   └── docker-compose.yml
+├── scripts/                   # Bộ script PowerShell bổ trợ
+│   ├── setup-local-env.ps1    # Thiết lập file .env ban đầu
+│   ├── start-firebase-emulators.ps1 # Khởi động Firebase Auth/Storage
+│   ├── run-android.ps1        # Chạy ứng dụng Flutter Android
+│   ├── stop-project.ps1       # Script dừng hệ thống
+│   └── init-local-postgres.ps1# Cấu hình PostgreSQL cục bộ
+├── docs/                      # Tài liệu phân tích thiết kế chi tiết
+│   ├── api/                   # Hợp đồng REST OpenAPI v1 & Socket.IO
+│   ├── database/              # Sơ đồ quan hệ thực thể ERD & Schema
+│   ├── business/              # Luật nghiệp vụ, State Machine, Quyền
+│   └── demo-accounts.md       # Chi tiết tài khoản thử nghiệm
+├── firebase.json              # Cấu hình cổng cho Firebase Emulators
+└── .env.example               # Mẫu các biến môi trường
+```
+
+---
+
+## 🛠️ 6. Hướng dẫn chạy thủ công từng phần (Dành cho Developer)
+
+Nếu bạn muốn debug riêng từng phần hoặc không dùng file `.bat`, hãy thực hiện các bước sau trong terminal PowerShell:
+
+### Bước 1: Khởi tạo file môi trường `.env`
 ```powershell
 .\scripts\setup-local-env.ps1
 ```
 
-Script tạo `.env` ở repository root nếu file chưa tồn tại. Cấu hình gồm database local, Firebase Emulator, catalog ví dụ, tài khoản demo và OTP HMAC secret ngẫu nhiên. `.env` đã được Git ignore; script giữ nguyên file `.env` hiện có.
+### Bước 2: Khởi động Cơ sở dữ liệu PostgreSQL
+Có thể chọn một trong hai cách:
+- **Cách A (Docker Desktop):**
+  ```powershell
+  docker compose -f database/docker-compose.yml up -d
+  ```
+- **Cách B (PostgreSQL cài trực tiếp trên máy):**
+  Bật service Windows `postgresql-x64-17` hoặc chạy:
+  ```powershell
+  .\scripts\init-local-postgres.ps1
+  ```
 
-### 2. Khởi động PostgreSQL
-
-Với Docker Desktop:
-
-```powershell
-docker compose -f database/docker-compose.yml up -d
-```
-
-Compose tạo PostgreSQL 17 tại `localhost:5432`, database/user `interngo`, và volume giữ dữ liệu local. Mật khẩu mặc định trong Compose chỉ dành cho phát triển.
-
-Hoặc dùng PostgreSQL 17 đã cài trên Windows. Mở PowerShell với quyền phù hợp rồi chạy:
-
-```powershell
-.\scripts\init-local-postgres.ps1
-```
-
-Script yêu cầu mật khẩu superuser `postgres` để tạo hoặc cập nhật database và role phát triển `interngo`.
-
-### 3. Cài Firebase CLI và chạy emulator
-
-Cài CLI nếu máy chưa có:
-
-```powershell
-npm install --global firebase-tools
-```
-
-Mở cửa sổ PowerShell riêng tại repository root:
-
+### Bước 3: Khởi động Firebase Auth & Storage Emulators
+Mở cửa sổ PowerShell mới:
 ```powershell
 .\scripts\start-firebase-emulators.ps1
 ```
+*(Firebase Auth sẽ lắng nghe tại `localhost:9099`, Storage tại `localhost:9199`)*.
 
-Auth Emulator lắng nghe cổng `9099`, Storage Emulator cổng `9199`. Dữ liệu emulator được lưu dưới `.tmp/firebase-data/` và không được commit.
-
-### 4. Cài dependency, migrate, seed và chạy API
-
-Mở cửa sổ PowerShell khác:
-
+### Bước 4: Chạy Backend API & Nạp dữ liệu mẫu
+Mở cửa sổ PowerShell mới:
 ```powershell
 Push-Location backend
 npm install
-npm run db:generate
 npm run db:migrate:deploy
 npm run db:seed
 npm run dev
 ```
-
-Seed cần PostgreSQL và cả Auth/Storage Emulator đang chạy. API mặc định chạy tại `http://127.0.0.1:4000`.
-
-Kiểm tra liveness và readiness từ cửa sổ PowerShell khác:
-
+Kiểm tra API đã sẵn sàng:
 ```powershell
 Invoke-RestMethod http://127.0.0.1:4000/api/health
 Invoke-RestMethod http://127.0.0.1:4000/api/v1/health/ready
 ```
 
-`/api/health` kiểm tra tiến trình API; endpoint readiness kiểm tra kết nối dependency cần thiết. Contract đầy đủ nằm trong [`docs/api/openapi.yaml`](docs/api/openapi.yaml).
-
-### 5. Chạy ứng dụng Android
-
-Tạo hoặc khởi động AVD Android trong Android Studio. Nếu máy có AVD `InternGo_API_34_Device`, có thể dùng:
-
-```powershell
-.\scripts\start-android-emulator.ps1
-```
-
-Sau khi Android khởi động xong, tại repository root chạy:
-
+### Bước 5: Chạy ứng dụng Mobile Flutter
+Khởi động máy ảo Android Studio, sau đó chạy:
 ```powershell
 .\scripts\run-android.ps1
 ```
+*Ghi chú: Khi chạy trong máy ảo Android, địa chỉ `10.0.2.2` đại diện cho `localhost` của máy tính.*
 
-Script cấu hình Flutter cho development, Firebase Auth Emulator và API host `10.0.2.2` (địa chỉ từ Android Emulator về máy host). Nếu API chạy trên máy khác trong LAN, truyền địa chỉ có thể truy cập từ emulator:
+---
 
-```powershell
-.\scripts\run-android.ps1 -ApiBaseUrl http://192.168.1.20:4000/api
-```
+## 🧪 7. Kiểm thử & Đóng gói APK (Build Release)
 
-Nếu Gradle gặp lỗi Windows liên quan đến đường dẫn tạm hoặc pipe, script Android tự đặt `TEMP` và `TMP` vào `.tmp/` trong repository.
-
-### 6. Chạy background worker (tuỳ chọn)
-
-Worker chạy scheduler cho Job/Interview hết hạn và xử lý notification outbox. Mở cửa sổ riêng, từ repository root:
-
+### Kiểm thử Backend:
 ```powershell
 Push-Location backend
-npm run worker
-```
-
-### Cổng local
-
-| Dịch vụ | Cổng mặc định | Ghi chú |
-| --- | ---: | --- |
-| PostgreSQL | `5432` | Docker Compose hoặc PostgreSQL local |
-| Backend REST + Socket.IO | `4000` | REST prefix `/api`, contract v1 dưới `/api/v1` |
-| Firebase Auth Emulator | `9099` | Client Android Emulator dùng host `10.0.2.2` |
-| Firebase Storage Emulator | `9199` | Backend dùng host `127.0.0.1` trong cấu hình local |
-
-## Tài khoản và dữ liệu demo
-
-Seed tạo tài khoản tổng hợp cho Candidate, Recruiter và Admin, Company NovaTech Solutions, ba Job đang hoạt động, Application có snapshot PDF, Interview, Chat, Job đã lưu, In-App notifications và Report mẫu. Seed chỉ chạy khi backend ở development, project Firebase có tiền tố `demo-`, và Auth/Storage Emulator được cấu hình.
-
-Email và mật khẩu demo được ghi trong [`docs/demo-accounts.md`](docs/demo-accounts.md). Chúng chỉ dùng với emulator; không dùng cho Firebase thật. Seed Admin không cấp quyền quản trị mặc định. Quy trình khởi tạo Admin môi trường thật được mô tả trong tài liệu tài khoản demo.
-
-Ở development, mã OTP reset password được ghi ra console với nhãn `development-only`. Khi chạy ngoài development, adapter gửi email dùng Brevo và API không trả OTP trong response.
-
-## API, realtime và database
-
-- REST API contract: [`docs/api/openapi.yaml`](docs/api/openapi.yaml).
-- Mã lỗi ổn định: [`docs/api/error-codes.md`](docs/api/error-codes.md).
-- Socket.IO events, quyền truy cập và hành vi reconnect: [`docs/api/realtime.md`](docs/api/realtime.md).
-- ERD và giải thích schema: [`docs/database/erd.md`](docs/database/erd.md), [`docs/database/schema.md`](docs/database/schema.md).
-- Prisma schema và migration đã kiểm duyệt: `backend/prisma/schema.prisma` và `backend/prisma/migrations/`.
-
-Để áp dụng các migration đã có lên database:
-
-```powershell
-Push-Location backend
-npm run db:migrate:deploy
-```
-
-Khi thay đổi schema, cập nhật Prisma schema, tạo và review migration SQL, rồi cập nhật tài liệu ERD/schema/API liên quan. Không sửa migration đã được áp dụng ở môi trường dùng chung. PostgreSQL-specific index và constraint nằm trong migration SQL.
-
-## Kiểm tra và build APK
-
-### Backend
-
-```powershell
-Push-Location backend
-npm run build
-npm test
-npm run db:verify-migration
-npm run verify:realtime
+npm test                     # Chạy unit tests & integration tests với Vitest
+npm run db:verify-migration  # Kiểm tra tính toàn vẹn của migrations
 Pop-Location
 ```
 
-`db:verify-migration` cần database kiểm tra; `verify:realtime` cần các dịch vụ local tương ứng. Test suite backend chạy bằng Vitest.
-
-### Flutter
-
+### Kiểm thử & Phân tích mã nguồn Flutter:
 ```powershell
 Push-Location mobile
-flutter pub get
-dart format .
-flutter analyze
-flutter test
-flutter build apk --debug `
-  --dart-define=APP_ENV=development `
-  --dart-define=USE_FIREBASE_AUTH_EMULATOR=true `
-  --dart-define=FIREBASE_PROJECT_ID=demo-interngo `
-  --dart-define=FIREBASE_AUTH_EMULATOR_HOST=10.0.2.2 `
-  --dart-define=FIREBASE_AUTH_EMULATOR_PORT=9099 `
-  --dart-define=API_BASE_URL=http://10.0.2.2:4000/api
+flutter analyze              # Kiểm tra cú pháp và quy chuẩn mã nguồn Dart
+flutter test                 # Chạy bộ unit test của ứng dụng
 Pop-Location
 ```
 
-APK debug được tạo tại `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Đây là artifact local; thư mục `build/` không được đưa vào Git.
+### Đóng gói file APK cài đặt:
+```powershell
+Push-Location mobile
+flutter build apk --debug
+Pop-Location
+```
+File APK hoàn chỉnh sẽ được tạo tại:
+`mobile/build/app/outputs/flutter-apk/app-debug.apk`
 
-## Cấu hình môi trường staging/production
+---
 
-Không dùng `.env` local hoặc tài khoản demo cho môi trường thật. Đưa secrets vào secret store của nền tảng chạy backend và cấu hình riêng từng môi trường.
+## ❓ 8. Các vấn đề thường gặp & Cách xử lý (FAQ)
 
-- **Neon/PostgreSQL:** cấu hình `DATABASE_URL` có TLS phù hợp; chạy migration như bước phát hành có kiểm soát. Xem [`docs/deployment/neon.md`](docs/deployment/neon.md).
-- **Render:** cấu hình API service và worker, health check, biến môi trường và bước migration theo [`docs/deployment/render.md`](docs/deployment/render.md).
-- **Firebase:** dùng cùng một Firebase project cho app Android và Firebase Admin; cấu hình Auth, bucket Storage riêng tư và FCM. Bỏ các biến emulator khỏi staging/production. Xem [`docs/deployment/firebase.md`](docs/deployment/firebase.md).
-- **Brevo:** cấu hình `BREVO_API_KEY`, `BREVO_SENDER_EMAIL` và `BREVO_SENDER_NAME` để gửi OTP thật.
-- **Android release:** cung cấp HTTPS `API_BASE_URL`, Firebase client settings và keystore qua quy trình bảo mật ngoài repository. Làm theo [`docs/deployment/android-release.md`](docs/deployment/android-release.md).
+### 1. Tại sao nhập đúng mật khẩu nhưng ứng dụng báo "The password is invalid..."?
+- **Nguyên nhân:** Bộ gõ tiếng Việt (Unikey / EVKey) đang bật chế độ tiếng Việt (Telex/VNI). Khi gõ mật khẩu có chứa ký tự hoa và số/ký tự đặc biệt (`Candidate123!`), bộ gõ đã biến đổi ký tự làm sai mật khẩu thực tế. Ngoài ra hãy kiểm tra bạn có gõ nhầm email thành `intergo.dev` (thiếu chữ `n`) hay không.
+- **Khắc phục:** Nhấn `Ctrl + Shift` hoặc `Alt + Z` để chuyển Unikey về chế độ tiếng Anh **[E]** rồi nhập lại `Candidate123!`.
 
-Không commit `.env`, Firebase Admin service account, khóa Brevo, database credentials hay keystore. `.env.example` chỉ mô tả tên biến và không chứa thông tin xác thực thật.
+### 2. Màn hình mở lên hiện "Tạo tài khoản" (Đăng ký) thay vì "Đăng nhập"?
+- **Khắc phục:** Bấm vào liên kết màu xanh ở dưới đáy màn hình: **"Đã có tài khoản? Đăng nhập"** để chuyển sang giao diện đăng nhập.
 
-**Các quyết định nghiệp vụ vẫn mở không được xem là chính sách đã duyệt.** Ví dụ gồm thời hạn lưu/xoá dữ liệu, giới hạn bằng chứng Report, consent khi Apply, quy tắc sửa Job, và quyền Admin. Mọi giá trị development liên quan được gắn nhãn và phải được chủ nghiệp vụ duyệt trước khi dùng làm chính sách sản phẩm. Chi tiết tại [`docs/open-items.md`](docs/open-items.md).
+### 3. Cổng mạng (Port 4000, 9099, 5432) báo lỗi bị chiếm dụng (Address already in use)?
+- **Khắc phục:** Nhấp đúp vào file [TAT_DU_AN.bat](file:///d:/HK1/Mobile/DoAn/TAT_DU_AN.bat) để tự động giải phóng tất cả các cổng bị kẹt.
 
-## Tài liệu dự án
+---
 
-- [Kế hoạch triển khai](docs/implementation-plan.md) · [Tiến độ nghiệm thu](docs/progress.md)
-- [Business rules](docs/business/business-rules.md) · [Enums](docs/business/enums.md) · [State machines](docs/business/state-machines.md) · [Authorization matrix](docs/business/authorization-matrix.md)
-- [Open items](docs/open-items.md) · [Conflict log](docs/decisions/conflicts.md) · [Cross-check kết quả](docs/decisions/consistency-check.md)
-- [System architecture](docs/architecture/system-architecture.md) · [Mobile architecture](docs/architecture/mobile-architecture.md) · [Backend architecture](docs/architecture/backend-architecture.md) · [Security](docs/architecture/security.md)
-- [Design system](docs/ui/design-system.md) · [Screen map](docs/ui/screen-map.md)
-- [Tài liệu tham chiếu gốc](docs/reference/)
+## 📚 9. Tài liệu chi tiết của dự án
+
+- [Kế hoạch triển khai & Tiến độ nghiệm thu](docs/progress.md)
+- [Quy tắc nghiệp vụ (Business Rules)](docs/business/business-rules.md)
+- [Ma trận phân quyền (Authorization Matrix)](docs/business/authorization-matrix.md)
+- [Sơ đồ máy trạng thái (State Machines)](docs/business/state-machines.md)
+- [Đặc tả REST API OpenAPI v1](docs/api/openapi.yaml)
+- [Đặc tả Realtime Socket.IO](docs/api/realtime.md)
+- [Bảng mã lỗi chuẩn hóa](docs/api/error-codes.md)
+- [Sơ đồ thực thể cơ sở dữ liệu (ERD)](docs/database/erd.md)
+- [Giải thích chi tiết Schema Database](docs/database/schema.md)
+- [Danh sách tài khoản Demo & Quy trình Seed](docs/demo-accounts.md)
+
+---
+*Dự án Đồ án Chuyên ngành / Tốt nghiệp - Khoa Công nghệ Thông tin - Trường Đại học Công Thương TP.HCM (HUIT).*
