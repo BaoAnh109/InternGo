@@ -86,7 +86,16 @@ Không cần Firebase cloud credentials hay `firebase login` khi chỉ chạy em
 
 ## Chạy ứng dụng tại máy phát triển
 
-> Các lệnh dưới đây dành cho PowerShell và chạy từ thư mục gốc repository.
+### ⚡ Khởi động và Tắt dự án nhanh (1-Click)
+
+Dự án đã tích hợp sẵn 2 file tiện ích ở thư mục gốc giúp bạn thao tác chỉ với 1 cú click chuột:
+
+- **Khởi động dự án:** Nhấp đúp chuột vào file **`CHAY_DU_AN.bat`**. Hệ thống sẽ tự động cấu hình `.env`, kiểm tra thư viện, kích hoạt PostgreSQL, mở Firebase Emulators, khởi động Backend API, đồng bộ dữ liệu mẫu (seed), bật máy ảo Android và chạy ứng dụng Flutter.
+- **Tắt toàn bộ dự án:** Nhấp đúp chuột vào file **`TAT_DU_AN.bat`**. Hệ thống sẽ tự động dừng Backend API, tắt Firebase Emulators, đóng ứng dụng Flutter trên thiết bị, tùy chọn tắt máy ảo Android và giải phóng toàn bộ RAM, Port.
+
+---
+
+> Các bước thủ công chi tiết bên dưới dành cho việc tùy biến từng phần qua PowerShell (từ thư mục gốc repository):
 
 ### 1. Tạo cấu hình local
 
