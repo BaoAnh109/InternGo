@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigation_bar.dart';
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
@@ -316,23 +317,14 @@ class _CandidateProfileScreenState
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
-                Card(
-                  child: ListTile(
-                    leading: Icon(
-                      _profile?['isComplete'] == true
-                          ? Icons.check_circle
-                          : Icons.person_outline,
-                    ),
-                    title: Text(
-                      _profile?['isComplete'] == true
-                          ? 'Hồ sơ đã đủ điều kiện cơ bản'
-                          : 'Hồ sơ chưa đủ điều kiện cơ bản',
-                    ),
-                    subtitle: const Text(
-                      'Điều kiện: thông tin liên hệ, ít nhất một học vấn và một kỹ năng.',
-                    ),
-                  ),
+                _ProfileOverviewCard(
+                  name: _fullName.text,
+                  email: _email.text,
+                  isComplete: _profile?['isComplete'] == true,
+                  uploadingAvatar: _uploadingAvatar,
+                  onEditAvatar: _pickAvatar,
                 ),
+                const SizedBox(height: 14),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -631,6 +623,139 @@ class _CandidateProfileScreenState
 
   void _removeDraft(List<_ProfileDraft> drafts, int index) {
     drafts.removeAt(index).dispose();
+  }
+}
+
+class _ProfileOverviewCard extends StatelessWidget {
+  const _ProfileOverviewCard({
+    required this.name,
+    required this.email,
+    required this.isComplete,
+    required this.uploadingAvatar,
+    required this.onEditAvatar,
+  });
+
+  final String name;
+  final String email;
+  final bool isComplete;
+  final bool uploadingAvatar;
+  final VoidCallback onEditAvatar;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(20),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [InternGoTheme.primaryDeep, InternGoTheme.primary],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            CircleAvatar(
+              radius: 29,
+              backgroundColor: Colors.white,
+              child: Text(
+                _initials(name),
+                style: const TextStyle(
+                  color: InternGoTheme.primaryDeep,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name.trim().isEmpty ? 'Hoàn thiện hồ sơ của bạn' : name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(color: Colors.white, fontSize: 18),
+                  ),
+                  if (email.trim().isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      email,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.84),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isComplete ? Icons.verified_rounded : Icons.info_outline,
+                size: 19,
+                color: Colors.white,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  isComplete
+                      ? 'Hồ sơ đã đủ điều kiện cơ bản'
+                      : 'Bổ sung thông tin để hoàn thiện hồ sơ',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: uploadingAvatar ? null : onEditAvatar,
+          icon: Icon(
+            uploadingAvatar ? Icons.hourglass_top_rounded : Icons.photo_camera,
+            size: 18,
+          ),
+          label: Text(
+            uploadingAvatar ? 'Đang tải ảnh…' : 'Cập nhật ảnh đại diện',
+          ),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            side: const BorderSide(color: Colors.white70),
+            minimumSize: const Size(48, 42),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  String _initials(String value) {
+    if (value.trim().isEmpty) return 'IG';
+    return value
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((part) => part.isNotEmpty)
+        .take(2)
+        .map((part) => part[0].toUpperCase())
+        .join();
   }
 }
 

@@ -7,10 +7,13 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import 'auth_models.dart';
 import 'auth_providers.dart';
+import 'auth_route_policy.dart';
 import 'auth_repository.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({this.redirectLocation, super.key});
+
+  final String? redirectLocation;
 
   @override
   ConsumerState<SignInScreen> createState() => _SignInScreenState();
@@ -47,7 +50,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         password: _passwordController.text,
       );
       ref.invalidate(authSessionProvider);
-      if (mounted) context.go('/');
+      if (mounted) {
+        context.go(
+          safeApplicationReturnLocation(widget.redirectLocation) ?? '/',
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
     } finally {
@@ -96,7 +103,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
-                onPressed: () => context.go('/reset-password'),
+                onPressed: () => context.go(
+                  authRouteWithReturn(
+                    '/reset-password',
+                    widget.redirectLocation,
+                  ),
+                ),
                 child: const Text('Quên mật khẩu?'),
               ),
             ),
@@ -115,8 +127,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             ),
             const SizedBox(height: 12),
             TextButton(
-              onPressed: () => context.go('/register'),
+              onPressed: () => context.go(
+                authRouteWithReturn('/register', widget.redirectLocation),
+              ),
               child: const Text('Chưa có tài khoản? Đăng ký'),
+            ),
+            TextButton(
+              onPressed: () => context.go('/candidate'),
+              child: const Text('Tiếp tục xem việc làm'),
             ),
           ],
         ),
@@ -126,7 +144,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 }
 
 class SignUpScreen extends ConsumerStatefulWidget {
-  const SignUpScreen({super.key});
+  const SignUpScreen({this.redirectLocation, super.key});
+
+  final String? redirectLocation;
 
   @override
   ConsumerState<SignUpScreen> createState() => _SignUpScreenState();
@@ -178,7 +198,11 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
         role: _role,
       );
       ref.invalidate(authSessionProvider);
-      if (mounted) context.go('/');
+      if (mounted) {
+        context.go(
+          safeApplicationReturnLocation(widget.redirectLocation) ?? '/',
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
     } finally {
@@ -284,7 +308,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             TextButton(
               onPressed: hasFirebaseAccount
                   ? () => ref.read(authGatewayProvider)?.signOut()
-                  : () => context.go('/login'),
+                  : () => context.go(
+                      authRouteWithReturn('/login', widget.redirectLocation),
+                    ),
               child: Text(
                 hasFirebaseAccount ? 'Đăng xuất' : 'Đã có tài khoản? Đăng nhập',
               ),
@@ -297,7 +323,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
 }
 
 class PasswordResetScreen extends ConsumerStatefulWidget {
-  const PasswordResetScreen({super.key});
+  const PasswordResetScreen({this.redirectLocation, super.key});
+
+  final String? redirectLocation;
 
   @override
   ConsumerState<PasswordResetScreen> createState() =>
@@ -348,7 +376,9 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
           code: _codeController.text,
           newPassword: _passwordController.text,
         );
-        if (mounted) context.go('/login');
+        if (mounted) {
+          context.go(authRouteWithReturn('/login', widget.redirectLocation));
+        }
       }
     } catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
@@ -424,7 +454,9 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
                   : Text(_codeSent ? 'Đổi mật khẩu' : 'Gửi mã xác minh'),
             ),
             TextButton(
-              onPressed: () => context.go('/login'),
+              onPressed: () => context.go(
+                authRouteWithReturn('/login', widget.redirectLocation),
+              ),
               child: const Text('Quay lại đăng nhập'),
             ),
           ],

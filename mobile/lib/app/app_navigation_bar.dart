@@ -8,11 +8,13 @@ class InternGoNavigationBar extends StatelessWidget {
   const InternGoNavigationBar({
     required this.role,
     required this.selectedIndex,
+    this.isGuest = false,
     super.key,
   });
 
   final UserRole role;
   final int selectedIndex;
+  final bool isGuest;
 
   static const _candidateDestinations = <_NavigationDestinationData>[
     _NavigationDestinationData(
@@ -44,6 +46,21 @@ class InternGoNavigationBar extends StatelessWidget {
       icon: Icons.person_outline,
       selectedIcon: Icons.person,
       location: '/candidate/profile',
+    ),
+  ];
+
+  static const _guestDestinations = <_NavigationDestinationData>[
+    _NavigationDestinationData(
+      label: 'Khám phá',
+      icon: Icons.search_outlined,
+      selectedIcon: Icons.search,
+      location: '/candidate',
+    ),
+    _NavigationDestinationData(
+      label: 'Đăng nhập',
+      icon: Icons.login_outlined,
+      selectedIcon: Icons.login,
+      location: '/login',
     ),
   ];
 
@@ -83,33 +100,118 @@ class InternGoNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final destinations = switch (role) {
-      UserRole.candidate => _candidateDestinations,
+      UserRole.candidate =>
+        isGuest ? _guestDestinations : _candidateDestinations,
       UserRole.recruiter => _recruiterDestinations,
       UserRole.admin => const <_NavigationDestinationData>[],
     };
     if (destinations.isEmpty) return const SizedBox.shrink();
 
     final safeIndex = selectedIndex.clamp(0, destinations.length - 1).toInt();
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: InternGoTheme.border)),
-      ),
-      child: NavigationBar(
-        selectedIndex: safeIndex,
-        onDestinationSelected: (index) =>
-            context.go(destinations[index].location),
-        destinations: [
-          for (final destination in destinations)
-            NavigationDestination(
-              icon: Icon(destination.icon),
-              selectedIcon: Icon(destination.selectedIcon),
-              label: destination.label,
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: SizedBox(
+          height: 72,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Container(
+                height: 72,
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(36),
+                  border: Border.all(color: const Color(0xFFE8ECF2)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x120B1F3A),
+                      blurRadius: 24,
+                      offset: Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    for (var index = 0; index < destinations.length; index++)
+                      Expanded(
+                        child: _NavigationItem(
+                          destination: destinations[index],
+                          selected: index == safeIndex,
+                          onTap: () => context.go(destinations[index].location),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
+}
+
+class _NavigationItem extends StatelessWidget {
+  const _NavigationItem({
+    required this.destination,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _NavigationDestinationData destination;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    label: destination.label,
+    child: Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(28),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: selected ? InternGoTheme.primarySurface : Colors.transparent,
+            borderRadius: BorderRadius.circular(28),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                selected ? destination.selectedIcon : destination.icon,
+                size: 21,
+                color: selected
+                    ? InternGoTheme.primary
+                    : InternGoTheme.secondaryText,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                destination.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'BeVietnamPro',
+                  fontSize: 10,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? InternGoTheme.primary
+                      : InternGoTheme.secondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _NavigationDestinationData {

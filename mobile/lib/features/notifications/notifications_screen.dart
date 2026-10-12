@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_providers.dart';
 import 'notification_models.dart';
 import 'notification_providers.dart';
+
+enum _NotificationFilter { all, unread, application, chat, interview, report }
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -23,6 +26,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   List<NotificationPreferenceModel> _preferences = const [];
   bool _loading = true;
   String? _error;
+  _NotificationFilter _filter = _NotificationFilter.all;
   StreamSubscription<String>? _tokenRefreshSubscription;
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
@@ -49,6 +53,22 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
     return token;
   }
+
+  List<NotificationModel> get _visibleNotifications {
+    return switch (_filter) {
+      _NotificationFilter.all => _notifications,
+      _NotificationFilter.unread =>
+        _notifications.where((item) => !item.isRead).toList(growable: false),
+      _NotificationFilter.application => _byCategory('APPLICATION'),
+      _NotificationFilter.chat => _byCategory('CHAT'),
+      _NotificationFilter.interview => _byCategory('INTERVIEW'),
+      _NotificationFilter.report => _byCategory('REPORT'),
+    };
+  }
+
+  List<NotificationModel> _byCategory(String category) => _notifications
+      .where((item) => item.category == category)
+      .toList(growable: false);
 
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
@@ -202,10 +222,60 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     ),
     body: Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: InternGoTheme.primarySurface,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: const Icon(
+                  Icons.notifications_active_outlined,
+                  color: InternGoTheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Cập nhật của bạn',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    Text(
+                      '${_notifications.length} thông báo · ${_notifications.where((item) => !item.isRead).length} chưa đọc',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 58,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            children: [
+              _filterChip(_NotificationFilter.all, 'Tất cả'),
+              _filterChip(_NotificationFilter.unread, 'Chưa đọc'),
+              _filterChip(_NotificationFilter.application, 'Ứng tuyển'),
+              _filterChip(_NotificationFilter.chat, 'Tin nhắn'),
+              _filterChip(_NotificationFilter.interview, 'Phỏng vấn'),
+              _filterChip(_NotificationFilter.report, 'Báo cáo'),
+            ],
+          ),
+        ),
         Card(
-          margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          margin: const EdgeInsets.fromLTRB(16, 2, 16, 8),
           child: ExpansionTile(
-            leading: const Icon(Icons.tune),
+            leading: const Icon(Icons.tune_rounded),
             title: const Text('Tùy chọn thông báo đẩy'),
             subtitle: const Text('Thông báo trong ứng dụng vẫn được lưu.'),
             children: _preferences
@@ -225,39 +295,117 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               ? const Center(child: CircularProgressIndicator())
               : _error != null
               ? _NotificationError(message: _error!, onRetry: _load)
-              : _notifications.isEmpty
-              ? const Center(child: Text('Bạn chưa có thông báo mới.'))
+              : _visibleNotifications.isEmpty
+              ? RefreshIndicator(
+                  onRefresh: _load,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+                    children: [
+                      Icon(
+                        _filter == _NotificationFilter.unread
+                            ? Icons.mark_email_read_outlined
+                            : Icons.notifications_none_rounded,
+                        size: 48,
+                        color: InternGoTheme.primary,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _filter == _NotificationFilter.unread
+                            ? 'Bạn đã đọc hết thông báo.'
+                            : 'Chưa có thông báo trong mục này.',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                )
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                    itemCount: _notifications.length,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: _visibleNotifications.length,
                     separatorBuilder: (context, index) =>
                         const SizedBox(height: 8),
                     itemBuilder: (context, index) {
-                      final item = _notifications[index];
+                      final item = _visibleNotifications[index];
                       return Card(
-                        child: ListTile(
-                          leading: Icon(
-                            _categoryIcon(item.category),
-                            color: item.isRead
-                                ? Theme.of(context).colorScheme.outline
-                                : Theme.of(context).colorScheme.primary,
-                          ),
-                          title: Text(
-                            item.title,
-                            style: item.isRead
-                                ? null
-                                : const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Text(item.body),
-                          ),
-                          trailing: item.isRead
-                              ? null
-                              : const Icon(Icons.circle, size: 9),
+                        color: item.isRead
+                            ? Colors.white
+                            : InternGoTheme.primarySurface,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(20),
                           onTap: () => _openNotification(item),
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 46,
+                                  height: 46,
+                                  decoration: BoxDecoration(
+                                    color: item.isRead
+                                        ? InternGoTheme.softSurface
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Icon(
+                                    _categoryIcon(item.category),
+                                    color: InternGoTheme.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: item.isRead
+                                              ? FontWeight.w500
+                                              : FontWeight.w700,
+                                          color: InternGoTheme.text,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        item.body,
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium,
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        _notificationDate(item.createdAt),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                if (!item.isRead) ...[
+                                  const SizedBox(width: 8),
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Icon(
+                                      Icons.circle,
+                                      size: 9,
+                                      color: InternGoTheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                         ),
                       );
                     },
@@ -267,6 +415,31 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ],
     ),
   );
+
+  Widget _filterChip(_NotificationFilter filter, String label) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: ChoiceChip(
+      label: Text(label),
+      selected: _filter == filter,
+      showCheckmark: false,
+      onSelected: (_) => setState(() => _filter = filter),
+      selectedColor: InternGoTheme.primary,
+      labelStyle: TextStyle(
+        color: _filter == filter ? Colors.white : InternGoTheme.secondaryText,
+        fontWeight: FontWeight.w600,
+      ),
+      side: BorderSide(
+        color: _filter == filter ? InternGoTheme.primary : InternGoTheme.border,
+      ),
+      backgroundColor: Colors.white,
+    ),
+  );
+
+  String _notificationDate(DateTime date) {
+    final local = date.toLocal();
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    return '${twoDigits(local.day)}/${twoDigits(local.month)}/${local.year} ${twoDigits(local.hour)}:${twoDigits(local.minute)}';
+  }
 
   String _categoryLabel(String value) => switch (value) {
     'APPLICATION' => 'Hồ sơ ứng tuyển',

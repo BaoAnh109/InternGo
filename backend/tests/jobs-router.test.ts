@@ -228,6 +228,79 @@ describe('Job API', () => {
     expect(response.body.data.company).not.toHaveProperty('taxCode');
   });
 
+  it('lists eligible Jobs for a guest without exposing private Company fields', async () => {
+    const publicJob = { ...validJob, status: 'ACTIVE' };
+    const jobModel = {
+      findMany: vi.fn().mockResolvedValue([publicJob]),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      count: vi.fn().mockResolvedValue(1),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    };
+    const response = await request(jobApp(makeJobPrisma('CANDIDATE', { job: jobModel })))
+      .get('/api/v1/jobs?q=Flutter');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toHaveLength(1);
+    expect(response.body.data[0]).toMatchObject({ id: jobId, status: 'ACTIVE' });
+    expect(response.body.data[0].company).not.toHaveProperty('contactEmail');
+    expect(response.body.data[0].company).not.toHaveProperty('taxCode');
+    const query = jobModel.findMany.mock.calls[0][0];
+    expect(query.where.AND[0]).toMatchObject({
+      status: 'ACTIVE',
+      moderationStatus: 'NORMAL',
+    });
+  });
+
+  it('filters public Jobs by the configured Company industry', async () => {
+    const jobModel = {
+      findMany: vi.fn().mockResolvedValue([{ ...validJob, status: 'ACTIVE' }]),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      count: vi.fn().mockResolvedValue(1),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    };
+    const response = await request(jobApp(makeJobPrisma('CANDIDATE', { job: jobModel })))
+      .get('/api/v1/jobs?industry=TECH');
+
+    expect(response.status).toBe(200);
+    expect(jobModel.findMany.mock.calls[0][0].where.AND).toContainEqual({
+      company: { is: { industryKey: 'TECH' } },
+    });
+  });
+
+  it('serves an eligible public Job detail without authentication', async () => {
+    const publicJob = { ...validJob, status: 'ACTIVE' };
+    const jobModel = {
+      findMany: vi.fn(),
+      findFirst: vi.fn().mockResolvedValue(publicJob),
+      findUnique: vi.fn(),
+      count: vi.fn(),
+      create: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+    };
+    const response = await request(jobApp(makeJobPrisma('CANDIDATE', { job: jobModel })))
+      .get(`/api/v1/public/jobs/${jobId}`);
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({ id: jobId, status: 'ACTIVE' });
+    expect(response.body.data.company).not.toHaveProperty('contactEmail');
+    expect(response.body.data.company).not.toHaveProperty('taxCode');
+    expect(jobModel.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: {
+        AND: [
+          { id: jobId },
+          expect.objectContaining({ status: 'ACTIVE', moderationStatus: 'NORMAL' }),
+        ],
+      },
+    }));
+  });
+
   it('blocks edits in a state outside the configured development default', async () => {
     const prisma = makeJobPrisma();
     const response = await request(jobApp(prisma, 'RECRUITER', []))

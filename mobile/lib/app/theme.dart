@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 
 abstract final class InternGoTheme {
-  static const primary = Color(0xFF155EEF);
-  static const primaryDeep = Color(0xFF1248B5);
+  static const primary = Color(0xFF0C7FF2);
+  static const primaryDeep = Color(0xFF0758C9);
   static const success = Color(0xFF027A48);
-  static const primarySurface = Color(0xFFEFF4FF);
+  static const primarySurface = Color(0xFFEAF4FF);
   static const danger = Color(0xFFB42318);
   static const navy = Color(0xFF0B1F3A);
   static const text = Color(0xFF101828);
   static const teal = Color(0xFF0E9384);
   static const secondaryText = Color(0xFF475467);
   static const warning = Color(0xFFF79009);
-  static const background = Color(0xFFF7F9FC);
+  static const background = Color(0xFFF5F7FA);
   static const border = Color(0xFFE4E7EC);
   static const softSurface = Color(0xFFF2F4F7);
 
@@ -93,7 +93,7 @@ abstract final class InternGoTheme {
       ),
     ),
     appBarTheme: const AppBarTheme(
-      backgroundColor: background,
+      backgroundColor: Colors.white,
       foregroundColor: navy,
       centerTitle: false,
       elevation: 0,
@@ -176,8 +176,8 @@ abstract final class InternGoTheme {
     ),
     cardTheme: CardThemeData(
       color: Colors.white,
-      elevation: 1,
-      shadowColor: const Color(0x140B1F3A),
+      elevation: 0,
+      shadowColor: const Color(0x0A0B1F3A),
       surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(

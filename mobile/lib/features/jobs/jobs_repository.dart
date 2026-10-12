@@ -7,8 +7,12 @@ class JobsRepository {
   final ApiClient _api;
 
   Future<JobPageModel> browse({
-    required String token,
+    String? token,
     String? query,
+    String? industry,
+    String? location,
+    String? jobType,
+    String? workMode,
     int page = 1,
   }) async {
     final result = await _api.getList(
@@ -18,6 +22,11 @@ class JobsRepository {
         'page': page,
         'pageSize': 20,
         if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
+        if (industry != null && industry.isNotEmpty) 'industry': industry,
+        if (location != null && location.trim().isNotEmpty)
+          'location': location.trim(),
+        if (jobType != null && jobType.isNotEmpty) 'jobType': jobType,
+        if (workMode != null && workMode.isNotEmpty) 'workMode': workMode,
       },
     );
     return JobPageModel.fromApi(result);
@@ -44,12 +53,13 @@ class JobsRepository {
     return JobPageModel.fromApi(result);
   }
 
-  Future<JobCardModel> detail({
-    required String token,
-    required String jobId,
-  }) async => JobCardModel.fromJson(
-    await _api.getObject('v1/jobs/$jobId', idToken: token),
-  );
+  Future<JobCardModel> detail({String? token, required String jobId}) async =>
+      JobCardModel.fromJson(
+        await _api.getObject(
+          token == null ? 'v1/public/jobs/$jobId' : 'v1/jobs/$jobId',
+          idToken: token,
+        ),
+      );
 
   Future<void> save({required String token, required String jobId}) =>
       _api.putEmpty('v1/jobs/$jobId/save', idToken: token);
@@ -101,6 +111,9 @@ class JobsRepository {
 
   Future<List<Map<String, dynamic>>> skills({required String token}) =>
       _api.getItems('v1/skills', idToken: token);
+
+  Future<Map<String, dynamic>> publicBrowseCatalogs() =>
+      _api.getObject('v1/public/catalogs');
 
   Future<Map<String, dynamic>> catalogs({required String token}) =>
       _api.getObject('v1/catalogs', idToken: token);
