@@ -179,6 +179,22 @@ if ($emuList.Count -gt 0) {
         }
         Start-Sleep -Seconds 1
         Write-Host "    [OK] Da tat may ao thanh cong!" -ForegroundColor Green
+        
+        # Tat ADB server sau khi may ao da dong
+        try {
+            & $adb kill-server 2>$null | Out-Null
+        } catch {}
+    }
+}
+
+# 7. Dung Gradle & Kotlin Daemons chay ngam (giai phong RAM Java)
+if (Test-Path "$repoRoot\mobile\android\gradlew.bat") {
+    Write-Host "[*] Dung tien trinh ngam Gradle daemon..." -NoNewline
+    try {
+        & "$repoRoot\mobile\android\gradlew.bat" -p "$repoRoot\mobile\android" --stop 2>$null | Out-Null
+        Write-Host " [OK] Da dung." -ForegroundColor Green
+    } catch {
+        Write-Host " [OK] Bo qua." -ForegroundColor Gray
     }
 }
 
