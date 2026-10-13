@@ -87,7 +87,11 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
     };
   }
 
-  void _reload() => setState(() => _page = _load());
+  void _reload() {
+    setState(() {
+      _page = _load();
+    });
+  }
 
   Future<void> _refresh() async {
     final request = _load();
