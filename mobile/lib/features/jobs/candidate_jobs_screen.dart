@@ -84,6 +84,22 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final account = ref.watch(authSessionProvider).asData?.value;
+
+    final displayName = account?.displayName.trim() ?? '';
+
+    // Ví dụ "Nguyễn Văn Minh" -> lấy "Minh"
+    final firstName = displayName.isEmpty
+        ? 'bạn'
+        : displayName.split(RegExp(r'\s+')).last;
+
+    final hour = DateTime.now().hour;
+
+    final greeting = hour < 11
+        ? 'Chào buổi sáng'
+        : hour < 18
+        ? 'Chào buổi chiều'
+        : 'Chào buổi tối';
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -155,8 +171,18 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
         child: Column(
           children: [
             if (_tab != _JobTab.saved)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: _CandidateGreeting(
+                  greeting: greeting,
+                  name: firstName,
+                  location: 'TP. Hồ Chí Minh',
+                ),
+              ),
+
+            if (_tab != _JobTab.saved)
               const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
                 child: _DiscoveryHero(),
               ),
             if (_tab != _JobTab.saved)
@@ -242,6 +268,44 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
       bottomNavigationBar: InternGoNavigationBar(
         role: UserRole.candidate,
         selectedIndex: _tab == _JobTab.saved ? 1 : 0,
+      ),
+    );
+  }
+}
+
+class _CandidateGreeting extends StatelessWidget {
+  const _CandidateGreeting({
+    required this.greeting,
+    required this.name,
+    required this.location,
+  });
+
+  final String greeting;
+  final String name;
+  final String location;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$greeting, $name 👋',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              color: InternGoTheme.navy,
+              fontWeight: FontWeight.w800,
+              fontSize: 21,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            location,
+            style: Theme.of(context).textTheme.bodyMedium
+                ?.copyWith(color: InternGoTheme.secondaryText, fontSize: 13),
+          ),
+        ],
       ),
     );
   }
@@ -385,120 +449,325 @@ class _CandidateJobDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết công việc')),
+      backgroundColor: const Color(0xFFF5F8FF),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFFF5F8FF),
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: const Text(
+          'Chi tiết công việc',
+          style: TextStyle(
+            color: InternGoTheme.navy,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
       body: FutureBuilder<JobCardModel>(
         future: _job,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
+
           if (snapshot.hasError || snapshot.data == null) {
             return _LoadError(
               message: _errorMessage(snapshot.error),
               onRetry: () => setState(() => _job = _load()),
             );
           }
+
           final job = snapshot.data!;
+
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
-              Text(
-                job.companyName,
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(color: InternGoTheme.primary),
+              // HEADER CÔNG VIỆC
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: const Color(0xFFE5EAF2)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x0C0F172A),
+                      blurRadius: 18,
+                      offset: Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 54,
+                          height: 54,
+                          decoration: BoxDecoration(
+                            color: InternGoTheme.primarySurface,
+                            borderRadius: BorderRadius.circular(17),
+                          ),
+                          child: const Icon(
+                            Icons.business_outlined,
+                            color: InternGoTheme.primary,
+                            size: 27,
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                job.companyName,
+                                style: Theme.of(context).textTheme.labelLarge
+                                    ?.copyWith(
+                                      color: InternGoTheme.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                job.title,
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(
+                                      color: InternGoTheme.navy,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.3,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 18,
+                          color: InternGoTheme.secondaryText,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            job.location ?? 'Địa điểm linh hoạt',
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: InternGoTheme.secondaryText),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                job.title,
-                style: Theme.of(context).textTheme.headlineMedium,
+
+              const SizedBox(height: 14),
+
+              // LƯƠNG + HẠN ỨNG TUYỂN
+              Row(
+                children: [
+                  Expanded(
+                    child: _JobInfoBox(
+                      icon: Icons.payments_outlined,
+                      title: 'Mức lương',
+                      value: job.salaryLabel,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _JobInfoBox(
+                      icon: Icons.calendar_month_outlined,
+                      title: 'Hạn ứng tuyển',
+                      value: _date(job.applicationDeadline),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                job.location ?? 'Địa điểm linh hoạt',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
+
+              const SizedBox(height: 18),
+
+              _DetailSection(title: 'Mô tả công việc', body: job.description),
+
+              _DetailSection(title: 'Yêu cầu ứng viên', body: job.requirements),
+
+              if (job.skills.isNotEmpty)
+                _DetailSection(
+                  title: 'Kỹ năng',
+                  body: job.skills.join('  •  '),
+                ),
+
+              if (job.matchReasons.isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
                   padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF3),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFFD1FAE5)),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Mức lương',
-                        style: Theme.of(context).textTheme.labelLarge,
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.auto_awesome_outlined,
+                            color: InternGoTheme.success,
+                            size: 20,
+                          ),
+                          SizedBox(width: 8),
+                          Text(
+                            'Vì sao công việc này phù hợp',
+                            style: TextStyle(
+                              color: InternGoTheme.success,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 10),
                       Text(
-                        job.salaryLabel,
-                        style: Theme.of(context).textTheme.titleLarge,
+                        job.matchReasons.join('\n'),
+                        style: Theme.of(context).textTheme.bodyMedium,
                       ),
-                      if (job.salaryPeriodKey != null)
-                        Text(
-                          job.salaryPeriodKey!,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Hạn ứng tuyển',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(_date(job.applicationDeadline)),
                     ],
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              _DetailSection(title: 'Mô tả công việc', body: job.description),
-              _DetailSection(title: 'Yêu cầu', body: job.requirements),
-              if (job.skills.isNotEmpty)
-                _DetailSection(title: 'Kỹ năng', body: job.skills.join(' · ')),
-              if (job.matchReasons.isNotEmpty)
-                _DetailSection(
-                  title: 'Vì sao phù hợp',
-                  body: job.matchReasons.join('\n'),
-                ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () =>
-                    context.push('/candidate/jobs/${widget.jobId}/apply'),
-                icon: const Icon(Icons.send_outlined),
-                label: const Text('Ứng tuyển công việc này'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    context.push('/candidate/jobs/${widget.jobId}/chat'),
-                icon: const Icon(Icons.chat_bubble_outline),
-                label: const Text('Liên hệ nhà tuyển dụng'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _saving ? null : _toggleSave,
-                icon: Icon(
-                  _saved
-                      ? Icons.bookmark_remove_outlined
-                      : Icons.bookmark_add_outlined,
-                ),
-                label: Text(
-                  _saving
-                      ? 'Đang lưu…'
-                      : _saved
-                      ? 'Bỏ lưu công việc'
-                      : 'Lưu công việc',
+                const SizedBox(height: 20),
+              ],
+
+              // NÚT ỨNG TUYỂN
+              SizedBox(
+                height: 52,
+                child: FilledButton.icon(
+                  onPressed: () =>
+                      context.push('/candidate/jobs/${widget.jobId}/apply'),
+                  icon: const Icon(Icons.send_outlined),
+                  label: const Text(
+                    'Ứng tuyển ngay',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: InternGoTheme.primary,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
+
+              const SizedBox(height: 10),
+
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      context.push('/candidate/jobs/${widget.jobId}/chat'),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('Liên hệ nhà tuyển dụng'),
+                  style: OutlinedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 10),
+
+              SizedBox(
+                height: 50,
+                child: OutlinedButton.icon(
+                  onPressed: _saving ? null : _toggleSave,
+                  icon: Icon(
+                    _saved ? Icons.bookmark : Icons.bookmark_border_outlined,
+                  ),
+                  label: Text(
+                    _saving
+                        ? 'Đang lưu...'
+                        : _saved
+                        ? 'Đã lưu công việc'
+                        : 'Lưu công việc',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 6),
+
               TextButton.icon(
                 onPressed: () =>
                     context.push('/candidate/jobs/${widget.jobId}/report'),
-                icon: const Icon(Icons.flag_outlined),
+                icon: const Icon(Icons.flag_outlined, size: 18),
                 label: const Text('Báo cáo tin tuyển dụng'),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _JobInfoBox extends StatelessWidget {
+  const _JobInfoBox({
+    required this.icon,
+    required this.title,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String title;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE5EAF2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: InternGoTheme.primarySurface,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 18, color: InternGoTheme.primary),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: InternGoTheme.secondaryText),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              color: InternGoTheme.navy,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -647,14 +916,30 @@ class _DetailSection extends StatelessWidget {
   final String body;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 20),
+  Widget build(BuildContext context) => Container(
+    width: double.infinity,
+    margin: const EdgeInsets.only(bottom: 14),
+    padding: const EdgeInsets.all(18),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xFFE5EAF2)),
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(body, style: Theme.of(context).textTheme.bodyMedium),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: InternGoTheme.navy,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          body,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.6),
+        ),
       ],
     ),
   );
