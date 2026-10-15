@@ -2,8 +2,37 @@ import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:interngo_mobile/core/config/build_environment.dart';
 import 'package:interngo_mobile/features/auth/auth_providers.dart';
 import 'package:interngo_mobile/features/jobs/candidate_jobs_screen.dart';
+import 'package:interngo_mobile/features/jobs/job_models.dart';
+import 'package:interngo_mobile/features/jobs/jobs_providers.dart';
+import 'package:interngo_mobile/features/jobs/jobs_repository.dart';
+
+class _FakeJobsRepository extends Fake implements JobsRepository {
+  @override
+  Future<Map<String, dynamic>> publicBrowseCatalogs() async => {
+    'industries': <Map<String, dynamic>>[],
+    'workModes': <Map<String, dynamic>>[],
+    'jobTypes': <Map<String, dynamic>>[],
+  };
+
+  @override
+  Future<JobPageModel> browse({
+    String? token,
+    String? query,
+    String? industry,
+    String? location,
+    String? jobType,
+    String? workMode,
+    int page = 1,
+  }) async => const JobPageModel(
+    items: [],
+    page: 1,
+    pageSize: 20,
+    total: 0,
+  );
+}
 
 void main() {
   testWidgets('keeps the Candidate discovery title readable at 390dp', (
@@ -17,6 +46,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          jobsRepositoryProvider.overrideWithValue(_FakeJobsRepository()),
           firebaseUserProvider.overrideWith(
             (ref) => Stream<firebase.User?>.value(null),
           ),
@@ -26,12 +56,13 @@ void main() {
     );
     await tester.pump();
 
-    final title = find.text('Khám phá việc làm');
+    final title = find.text('InternGo');
     expect(title, findsOneWidget);
-    expect(tester.getSize(title).width, greaterThanOrEqualTo(160));
+    expect(find.text('Chọn lĩnh vực'), findsOneWidget);
+    expect(find.text('Việc làm dành cho bạn'), findsOneWidget);
   });
 
-  testWidgets('keeps every Candidate action in the app-bar menu', (
+  testWidgets('keeps browsing public and offers optional guest sign-in', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -42,6 +73,8 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          jobsRepositoryProvider.overrideWithValue(_FakeJobsRepository()),
+          firebaseClientConfiguredProvider.overrideWithValue(true),
           firebaseUserProvider.overrideWith(
             (ref) => Stream<firebase.User?>.value(null),
           ),
@@ -51,24 +84,8 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.more_vert));
-    await tester.pump(const Duration(milliseconds: 350));
-
-    for (final destination in [
-      'Hồ sơ ứng viên',
-      'Đơn ứng tuyển của tôi',
-      'Phỏng vấn của tôi',
-      'Tin nhắn',
-      'Thông báo',
-      'Báo cáo của tôi',
-      'Tải lại danh sách',
-      'Đăng xuất',
-    ]) {
-      final menuItemText = find.ancestor(
-        of: find.text(destination),
-        matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
-      );
-      expect(menuItemText, findsOneWidget, reason: destination);
-    }
+    expect(find.text('Đăng nhập'), findsOneWidget);
+    expect(find.text('Gợi ý'), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
   });
 }

@@ -127,7 +127,7 @@ class ApiClient {
 
   Future<ApiListResult> getList(
     String path, {
-    required String idToken,
+    String? idToken,
     Map<String, Object?>? queryParameters,
   }) async {
     _requireConfigured();
@@ -160,7 +160,7 @@ class ApiClient {
 
   Future<Map<String, dynamic>> getObject(
     String path, {
-    required String idToken,
+    String? idToken,
     Map<String, Object?>? queryParameters,
   }) => _getData(path, idToken: idToken, queryParameters: queryParameters);
 

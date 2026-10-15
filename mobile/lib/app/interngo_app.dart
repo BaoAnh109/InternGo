@@ -52,21 +52,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         accountLoading: session.isLoading,
         accountFailed: session.hasError,
         account: session.asData?.value,
+        redirectLocation: state.uri.queryParameters['redirect'],
       );
     },
     routes: [
       GoRoute(path: '/', builder: (context, state) => const AppEntryScreen()),
       GoRoute(
         path: '/login',
-        builder: (context, state) => const SignInScreen(),
+        builder: (context, state) => SignInScreen(
+          redirectLocation: state.uri.queryParameters['redirect'],
+        ),
       ),
       GoRoute(
         path: '/register',
-        builder: (context, state) => const SignUpScreen(),
+        builder: (context, state) => SignUpScreen(
+          redirectLocation: state.uri.queryParameters['redirect'],
+        ),
       ),
       GoRoute(
         path: '/reset-password',
-        builder: (context, state) => const PasswordResetScreen(),
+        builder: (context, state) => PasswordResetScreen(
+          redirectLocation: state.uri.queryParameters['redirect'],
+        ),
       ),
       GoRoute(
         path: '/auth-error',

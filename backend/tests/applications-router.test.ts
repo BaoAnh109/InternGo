@@ -213,6 +213,17 @@ describe('Application API', () => {
     expect(objectStore.copy).not.toHaveBeenCalled();
   });
 
+  it('requires an authenticated Candidate before creating an Application', async () => {
+    const { prisma, applicationModel } = makePrisma('CANDIDATE');
+    const response = await request(appFor(prisma))
+      .post(`/api/v1/jobs/${jobId}/applications`)
+      .send({ documentSource: 'PRIMARY_CV', shareConsentAccepted: true });
+
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('AUTHENTICATION_REQUIRED');
+    expect(applicationModel.create).not.toHaveBeenCalled();
+  });
+
   it('creates a SUBMITTED Application with a copied immutable CV snapshot, consent, history and outbox effects', async () => {
     const { prisma, applicationModel, notification, outboxEvent, transaction } = makePrisma('CANDIDATE');
     transaction.user.findUnique

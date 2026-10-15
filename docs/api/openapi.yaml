@@ -133,6 +133,16 @@ paths:
           description: Configured JobType, WorkMode, industry, education, salary-period, and Interview-mode options.
           content: {application/json: {schema: {$ref: '#/components/schemas/CatalogsEnvelope'}}}
         '401': {$ref: '#/components/responses/Unauthorized'}
+  /v1/public/catalogs:
+    get:
+      tags: [System]
+      operationId: getPublicJobBrowseCatalogs
+      security: []
+      summary: Read the public Job browse filters
+      responses:
+        '200':
+          description: Public industry, JobType, and WorkMode options used by the Job browser.
+          content: {application/json: {schema: {$ref: '#/components/schemas/PublicBrowseCatalogsEnvelope'}}}
 
   /v1/candidate/profile:
     get:
@@ -386,12 +396,13 @@ paths:
     get:
       tags: [Jobs]
       operationId: listJobs
-      x-allowed-roles: [CANDIDATE]
-      summary: List eligible Jobs for the authenticated Candidate
+      security: []
+      summary: List eligible public Jobs
       parameters:
         - {name: q, in: query, schema: {type: string}}
         - {name: skillIds, in: query, schema: {type: array, items: {type: string, format: uuid}}, style: form, explode: true}
         - {name: location, in: query, schema: {type: string}}
+        - {name: industry, in: query, schema: {type: string, description: Configured Company industry identifier; values not frozen}}
         - {name: jobType, in: query, schema: {type: string, description: Configurable identifier; values not frozen}}
         - {name: workMode, in: query, schema: {type: string, description: Configurable identifier; values not frozen}}
         - {$ref: '#/components/parameters/Page'}
@@ -461,6 +472,19 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /v1/public/jobs/{jobId}:
+    parameters:
+      - {$ref: '#/components/parameters/JobId'}
+    get:
+      tags: [Jobs]
+      operationId: getPublicJob
+      security: []
+      summary: Read an eligible public Job
+      responses:
+        '200':
+          description: Eligible public Job detail without private company contact fields.
+          content: {application/json: {schema: {$ref: '#/components/schemas/JobEnvelope'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
   /v1/jobs/{jobId}/publish:
     post:
       tags: [Jobs]
@@ -1575,6 +1599,18 @@ components:
         - {$ref: '#/components/schemas/SuccessEnvelope'}
         - type: object
           properties: {data: {$ref: '#/components/schemas/ConfiguredCatalogs'}}
+    PublicBrowseCatalogs:
+      type: object
+      required: [industries, jobTypes, workModes]
+      properties:
+        industries: {type: array, items: {$ref: '#/components/schemas/CatalogValue'}}
+        jobTypes: {type: array, items: {$ref: '#/components/schemas/CatalogValue'}}
+        workModes: {type: array, items: {$ref: '#/components/schemas/CatalogValue'}}
+    PublicBrowseCatalogsEnvelope:
+      allOf:
+        - {$ref: '#/components/schemas/SuccessEnvelope'}
+        - type: object
+          properties: {data: {$ref: '#/components/schemas/PublicBrowseCatalogs'}}
     CandidateProfileEnvelope:
       allOf:
         - {$ref: '#/components/schemas/SuccessEnvelope'}
