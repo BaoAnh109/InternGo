@@ -2,8 +2,8 @@
 
 - Ngày: 2026-10-15, Asia/Ho_Chi_Minh.
 - Trạng thái: DRAFT — để review; chưa phê duyệt implementation hoặc triển khai dịch vụ.
-- Baseline đã fetch và kiểm tra: `origin/main` tại `351b22a83f71098cf79c8a46d2d939a6d1f724d1`.
-- Nhánh chứa plan: `refactor/cloud-backend-plan`, tạo trực tiếp từ `origin/main`.
+- Baseline đã fetch và kiểm tra: `origin/main` tại `d34dc1bb9c9a15abd73e20cec8f051b80a2385ad` (`merge: integrate UI/UX branch into main`).
+- Nhánh chứa plan: `refactor/cloud-backend-plan`, tạo từ `origin/main` ở `351b22a`, sau đó merge cập nhật main `d34dc1b` khi phát hiện remote vừa thay đổi; không force-push.
 - Yêu cầu đã xác nhận: ưu tiên miễn phí, chấp nhận server ngủ/cold start; lấy main làm mốc và push lên nhánh `refactor/...` riêng.
 - Giả định còn chờ xác nhận: “không dùng Firebase ảo” nghĩa là dùng Firebase Auth/FCM thật. Bỏ toàn bộ Firebase sẽ cần một spec riêng cho thay đổi identity/password reset/push.
 
@@ -14,6 +14,8 @@ Các bản app Android trên nhiều thiết bị, kể cả khác mạng, cùng
 Đây là môi trường dùng chung cho development/demo trong hạn mức miễn phí. Không cam kết uptime 24/7 hoặc thực thi lịch đúng thời điểm khi server đang ngủ. Cloud shared development vẫn chạy backend với `NODE_ENV=production` để bật kiểm tra cấu hình và tránh ghi OTP vào log.
 
 Phạm vi là refactor cấu hình, runtime, storage adapter, kết nối mobile và quy trình deploy. Giữ hợp đồng `/api/v1`, quyền Candidate/Recruiter/Admin, giao dịch, snapshot bất biến và nghiệp vụ hiện hành. Chưa merge hoặc lấy implementation từ `deploy`, `develop`, `refactor/shared-backend-dev`; các nhánh đó có thay đổi ngoài baseline và chỉ được đánh giá riêng nếu muốn tái sử dụng sau này.
+
+Baseline mới đã có UI/UX và luồng xem việc làm công khai: `GET /api/v1/jobs`, `GET /api/v1/public/jobs/:jobId`, `GET /api/v1/public/catalogs` không cần token; `industry` là bộ lọc mới. Refactor cloud phải giữ hành vi này, không buộc khách đăng nhập để browse, đồng thời vẫn bảo vệ mutation và dữ liệu riêng tư. Các thay đổi UI đã merge trên main được giữ nguyên trong baseline.
 
 ## 2. Hiện trạng main đã kiểm tra
 
@@ -31,13 +33,13 @@ Phạm vi là refactor cấu hình, runtime, storage adapter, kết nối mobile
 | Android | Đã có quyền INTERNET; release đang dùng debug signing trong `mobile/android/app/build.gradle.kts` | Cần cấu hình Firebase Android đúng app ID và signing riêng cho release phân phối |
 | Deployment | `docs/deployment/render.md`, `neon.md`, `firebase.md` là hướng dẫn; main chưa có `.github` hoặc deployment manifest | Cần manifest, checks, secret inventory và hướng dẫn vận hành thực thi được |
 
-Git remote đã fetch; local main và origin/main cùng commit `351b22a` khi khảo sát. Những file local không được main track (ví dụ `.local/`, cấu hình Android của các nhánh khác) không phải bằng chứng về main và không thuộc commit plan.
+Git remote đã fetch; mốc đầu tiên là `351b22a`. Khi kiểm tra sau push, phát hiện main tiến lên `d34dc1b`; đã đọc diff API/catalogs/network/OpenAPI, cập nhật nhánh và chạy lại backend build/tests/migration verifier. Những file local không được main track (ví dụ `.local/`, cấu hình Android của các nhánh khác) không phải bằng chứng về main và không thuộc commit plan.
 
 ### Kiểm tra baseline đã thực hiện
 
 - `npm ci --no-audit --no-fund`: thành công theo lockfile của main. Đây không phải kết quả security audit.
 - `npm run build`: PASS, gồm Prisma generate, TypeScript và sửa import ESM của generated client.
-- `npm test -- --reporter=dot`: PASS, 23 test files / 118 tests.
+- `npm test -- --reporter=dot`: PASS, 23 test files / 123 tests trên baseline `d34dc1b` (mốc ban đầu `351b22a` đã qua 118 tests).
 - `npm run db:verify-migration`: PASS, foundation migration tạo 39 bảng trên PGlite.
 - Chưa kiểm tra Flutter/Android hoặc dependency cloud thật trong lượt lập plan này. PGlite và test mocks không chứng minh đã triển khai PostgreSQL/Auth/Storage/FCM thật.
 
@@ -98,7 +100,7 @@ Nguồn: [Render Free](https://render.com/docs/free), [Supabase pricing](https:/
 
 ### Bước 1 — Chốt spec cloud và ADR amendment trên baseline main
 
-- Đóng băng hợp đồng API/nghiệp vụ hiện tại và liệt kê project identifiers, biến client/server, dịch vụ cần provision; ghi rõ endpoint chưa có cho đến khi kiểm tra thật.
+- Đóng băng hợp đồng API/nghiệp vụ hiện tại, gồm public browse mới của main, và liệt kê project identifiers, biến client/server, dịch vụ cần provision; ghi rõ endpoint chưa có cho đến khi kiểm tra thật.
 - Chốt P2/P3, phạm vi dữ liệu cần chuyển và hệ quả tác vụ nền trễ. Vì ảnh hưởng auth integration và dữ liệu, tạo spec được duyệt trước implementation; plan này không tự duyệt spec.
 - Viết amendment cho ADR-002 (thêm chế độ worker trong API), ADR-005 (mở rộng provider nhưng giữ private streaming) và ADR-019 (thêm Supabase private adapter); cập nhật docs architecture/deployment liên quan trong cùng thay đổi implementation.
 - Chọn region phù hợp và phân biệt shared development với production sau này. Không suy ra policy nghiệp vụ từ default local.
@@ -166,6 +168,7 @@ Tham khảo: [Render deploy lifecycle và giới hạn pre-deploy](https://rende
 
 - Chạy backend `npm ci`, build, test, `db:verify-migration`; thêm tests thật cho config/provider/background/shutdown và migration qua PostgreSQL test target. Không coi PGlite là thay thế test Postgres cloud.
 - Chạy Flutter analyze/test, build APK test và smoke trên hai máy khác mạng với Node/Postgres/Firebase Emulator local đã dừng; cuối cùng tắt máy host phát triển.
+- Hồi quy UI/UX của main: khách xem danh sách/chi tiết việc làm và public catalogs được; mutation/private resources vẫn yêu cầu đăng nhập và đúng quyền; bộ lọc industry giữ đúng kết quả.
 - Mở rộng script smoke để login Firebase thật bằng tài khoản test chỉ định, không chứa password/token trong Git/log; không tự seed, xóa hoặc reset dữ liệu dùng chung.
 - Thực hiện toàn bộ AC-01..09: tạo/đọc Job, profile/CV, apply/snapshot, chat, auth/OTP, file permissions, restart và sleep/wake. Chờ cold start trong cửa sổ hữu hạn; không diễn giải timeout như “không có dữ liệu”.
 - Kiểm tra backlog trong chu kỳ thức, job/interview quá hạn khi ngủ, idempotency sau request timeout, revoke token, account lock và mạng bị ngắt. Ghi rõ push/scheduler trễ trong thời gian ngủ là giới hạn gói miễn phí.
@@ -213,7 +216,7 @@ Ba conflict trên là thay đổi kiến trúc đề xuất, chưa phải quyế
 - New dependency: Supabase Storage SDK; không thêm shared Socket.IO adapter/Redis trong scope một instance.
 - Shared/core impact: runtime config, DB privileges, API startup/shutdown, private storage, mobile build config và launcher; đều có targeted tests/acceptance tương ứng.
 - Risks được ghi rõ: provider quota/pause, cold start, worker trễ, Firebase project mismatch, migration identities/files, proxy spoofing và rollback khi có dữ liệu mới.
-- Baseline validation: build PASS, 118 tests PASS, migration verifier PASS. Plan chưa chứng minh dịch vụ cloud chạy thành công; Flutter/cloud E2E là đầu ra implementation.
+- Baseline validation trên main `d34dc1b`: build PASS, 123 tests PASS, migration verifier PASS. Plan chưa chứng minh dịch vụ cloud chạy thành công; Flutter/cloud E2E là đầu ra implementation.
 - Plan validation bằng đọc source/kiểm tra refs và đối chiếu AC/ADR; Knowns entity validator không khả dụng như nêu ở mục 7.
 - Approval: đang chờ review provider/identity, delayed background work và ba ADR amendments. Push tài liệu lên nhánh riêng chỉ chia sẻ plan, không phê duyệt implementation, deploy hoặc merge main.
 
