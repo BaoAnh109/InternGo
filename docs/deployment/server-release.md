@@ -64,6 +64,19 @@ Config `config/mobile.production.json` được tạo từ Firebase Android opti
 
 ## Bằng chứng bắt buộc trước khi hoàn tất
 
+### Kết quả kiểm tra của nhánh refactor
+
+- Backend build PASS; 27 test files / 149 tests PASS; migration foundation trên PGlite PASS (39 bảng). Đây chưa phải migration lên Supabase.
+- Flutter analyze PASS, 67 tests PASS. Build signed APK production release PASS cho ARM32 (18,988,198 bytes), ARM64 (21,333,724 bytes), x86_64 (22,899,419 bytes).
+- ARM32 APK qua `apksigner verify`: cert `CN=InternGo, OU=Mobile, O=HUIT, C=VN`, SHA-256 fingerprint `7b193529ac20c8d17bbea7a00732baa018c80156442f0ecfb15960d4eaa57883`; không debug certificate. Package `vn.interngo.interngo_mobile`, minSdk 24, targetSdk 36; không có flag application-debuggable trong badging.
+- Đã mở `lib/armeabi-v7a/libapp.so` trong APK và xác minh có URL `https://interngo-development.onrender.com/api` trong compiled Dart artifact.
+- SHA-256 ARM32 APK: `FDD550FCDA1F5C93B4EE9335D3B52327F79086FA9149331B69F5237CAD56C199`.
+- Lần build đầu crash do JVM thiếu native memory với Gradle heap 8 GiB/metaspace 4 GiB; sau khi giảm heap 2 GiB, metaspace 768 MiB và workers=2, build lại thành công. Không vô hiệu shrinker hoặc chuyển sang debug để vượt gate.
+- Source thay đổi đã push lên `refactor/production-server`; không merge main, không đổi nhánh source của Render và không redeploy khi credentials vẫn thiếu. CI definition đã commit nhưng chưa đọc được kết quả GitHub Actions qua API unauthenticated (HTTP 404), không tuyên bố CI/container checks pass.
+- Cloud acceptance vẫn PENDING: deployment cũ failed vì thiếu credentials như mục hiện trạng; chưa kiểm chứng auth/email/storage/database và hai thiết bị khác mạng.
+
+### Các gate còn lại
+
 - Backend build/tests và migration verifier pass; Flutter analyze/tests pass; signed release build pass.
 - Deployed source SHA/branch đúng bản refactor, readiness và business endpoints cloud pass.
 - Đăng ký/login/reset password, file private, chat/apply, scheduler/outbox thật pass; không seed demo.
