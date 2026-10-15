@@ -17,13 +17,14 @@
     "verify:realtime": "node scripts/verify-realtime.mjs",
     "db:migrate:dev": "prisma migrate dev --config prisma.config.ts",
     "db:migrate:deploy": "prisma migrate deploy --config prisma.config.ts",
-    "db:seed": "tsx prisma/seed.ts",
     "db:bootstrap-admin": "tsx prisma/bootstrap-admin.ts",
-    "worker": "tsx src/worker.ts"
+    "worker": "node dist/worker.js",
+    "worker:dev": "tsx src/worker.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.0.0",
     "@prisma/client": "^7.0.0",
+    "@supabase/storage-js": "2.117.3",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",

@@ -1,5 +1,9 @@
 # ADR-002: Scheduler execution
 
+## Amendment 2026-10-15 — free shared server
+
+Theo yêu cầu triển khai miễn phí có thể ngủ, API được phép chạy cùng background runner khi `RUN_SCHEDULER=true`. Giữ worker entrypoint độc lập, transaction/advisory lock/batch/retry và lịch sử nghiệp vụ. Server ngủ thì tác vụ nền trễ; khi thức xử lý bù. Không bật worker riêng trả phí hoặc seed trong startup. Readiness kiểm tra lần chạy thành công của runner; shutdown dừng vòng lặp trước khi đóng DB.
+
 - Status: Accepted technical default
 - Date: 2026-10-07
 - Context: Job and Interview deadlines require durable time-based transitions; hosted scheduler provider was unspecified.

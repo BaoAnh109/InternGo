@@ -1,7 +1,7 @@
 # Plan refactor backend dùng chung từ main
 
 - Ngày: 2026-10-15, Asia/Ho_Chi_Minh.
-- Trạng thái: DRAFT — để review; chưa phê duyệt implementation hoặc triển khai dịch vụ.
+- Trạng thái lịch sử: DRAFT lúc lập plan. Sau đó owner đưa mục tiêu triển khai thực tế và xác nhận lại dùng miễn phí/có thể ngủ. Implementation trên `refactor/production-server`; xem [trạng thái hiện hành](server-release.md). Các giả định/approval ghi bên dưới mô tả thời điểm lập draft, không thay thế chỉ dẫn mới của owner.
 - Baseline đã fetch và kiểm tra: `origin/main` tại `d34dc1bb9c9a15abd73e20cec8f051b80a2385ad` (`merge: integrate UI/UX branch into main`).
 - Nhánh chứa plan: `refactor/cloud-backend-plan`, tạo từ `origin/main` ở `351b22a`, sau đó merge cập nhật main `d34dc1b` khi phát hiện remote vừa thay đổi; không force-push.
 - Yêu cầu đã xác nhận: ưu tiên miễn phí, chấp nhận server ngủ/cold start; lấy main làm mốc và push lên nhánh `refactor/...` riêng.

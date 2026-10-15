@@ -4,6 +4,17 @@
 !.env.example
 !.env.*.example
 firebase-debug.log
+.local/
+config/mobile.*.json
+!config/mobile.*.example.json
+config/server.*.env
+**/google-services.json
+**/firebase-admin*.json
+**/*service-account*.json
+**/*.jks
+**/*.keystore
+**/hs_err_pid*.log
+**/*.hprof
 .superpowers/
 .tmp/
 firebase-debug.log
@@ -26,6 +37,7 @@ mobile/.flutter-plugins-dependencies
 mobile/.packages
 mobile/build/
 mobile/android/.gradle/
+mobile/android/.kotlin/
 mobile/android/local.properties
 mobile/android/key.properties
 mobile/android/app/*.jks

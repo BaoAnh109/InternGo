@@ -3,11 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum AppEnvironment { development, production }
 
+/// Client settings only. No implicit local endpoint or emulator identity.
 abstract final class BuildEnvironment {
-  /// Set this to the backend API base, including its `/api` prefix.
-  static const apiBaseUrl = String.fromEnvironment(
-    'API_BASE_URL',
-    defaultValue: 'http://10.0.2.2:4000/api',
+  static const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const _environment = String.fromEnvironment(
+    'APP_ENV',
+    defaultValue: 'production',
   );
   static const _firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const _firebaseAppId = String.fromEnvironment('FIREBASE_APP_ID');
@@ -23,55 +24,37 @@ abstract final class BuildEnvironment {
   static const _firebaseAuthDomain = String.fromEnvironment(
     'FIREBASE_AUTH_DOMAIN',
   );
-  static const _environment = String.fromEnvironment(
-    'APP_ENV',
-    defaultValue: 'development',
-  );
-  static const _useFirebaseAuthEmulator = bool.fromEnvironment(
-    'USE_FIREBASE_AUTH_EMULATOR',
-    defaultValue: true,
-  );
-  static const firebaseAuthEmulatorHost = String.fromEnvironment(
-    'FIREBASE_AUTH_EMULATOR_HOST',
-    defaultValue: '10.0.2.2',
-  );
-  static const firebaseAuthEmulatorPort = int.fromEnvironment(
-    'FIREBASE_AUTH_EMULATOR_PORT',
-    defaultValue: 9099,
-  );
 
-  static AppEnvironment get current => _environment == 'development'
-      ? AppEnvironment.development
-      : AppEnvironment.production;
+  static AppEnvironment get current => switch (_environment) {
+    'development' => AppEnvironment.development,
+    'production' => AppEnvironment.production,
+    _ => throw StateError('APP_ENV must be development or production.'),
+  };
 
-  static bool get firebaseAuthEmulatorEnabled =>
-      current == AppEnvironment.development && _useFirebaseAuthEmulator;
+  static bool get isConfigured {
+    final uri = Uri.tryParse(apiBaseUrl);
+    if (uri == null ||
+        uri.scheme != 'https' ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.path != '/api' ||
+        !isPublicApiHost(uri.host)) {
+      return false;
+    }
+    return firebaseOptions != null &&
+        !const bool.fromEnvironment('USE_FIREBASE_AUTH_EMULATOR') &&
+        const String.fromEnvironment('FIREBASE_AUTH_EMULATOR_HOST').isEmpty &&
+        const String.fromEnvironment('FIREBASE_STORAGE_EMULATOR_HOST').isEmpty;
+  }
 
   static FirebaseOptions? get firebaseOptions {
-    if (firebaseAuthEmulatorEnabled) {
-      // Firebase's client SDK still requires options when using an emulator.
-      // Use safe demo identifiers for values omitted from local development.
-      return FirebaseOptions(
-        apiKey: _firebaseApiKey.isEmpty ? 'demo-api-key' : _firebaseApiKey,
-        appId: _firebaseAppId.isEmpty
-            ? '1:1234567890:android:interngoemulator'
-            : _firebaseAppId,
-        messagingSenderId: _firebaseMessagingSenderId.isEmpty
-            ? '1234567890'
-            : _firebaseMessagingSenderId,
-        projectId: _firebaseProjectId.isEmpty
-            ? 'demo-interngo'
-            : _firebaseProjectId,
-        authDomain: _firebaseAuthDomain.isEmpty ? null : _firebaseAuthDomain,
-        storageBucket: _firebaseStorageBucket.isEmpty
-            ? 'demo-interngo.appspot.com'
-            : _firebaseStorageBucket,
-      );
-    }
     if (_firebaseApiKey.isEmpty ||
         _firebaseAppId.isEmpty ||
         _firebaseMessagingSenderId.isEmpty ||
-        _firebaseProjectId.isEmpty) {
+        _firebaseProjectId.isEmpty ||
+        _firebaseProjectId.startsWith('demo-')) {
       return null;
     }
     return FirebaseOptions(
@@ -85,6 +68,39 @@ abstract final class BuildEnvironment {
           : _firebaseStorageBucket,
     );
   }
+}
+
+bool isPublicApiHost(String value) {
+  final host = value.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+  if (!host.contains('.') ||
+      host.contains(':') ||
+      host == 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host.endsWith('.test') ||
+      host.endsWith('.invalid') ||
+      host.endsWith('.example') ||
+      RegExp(r'(^|\.)(example\.(com|net|org))$').hasMatch(host)) {
+    return false;
+  }
+  final numbers = host.split('.').map(int.tryParse).toList();
+  if (numbers.length == 4 && numbers.every((part) => part != null)) {
+    final a = numbers[0]!;
+    final b = numbers[1]!;
+    if (numbers.any((part) => part! < 0 || part > 255) ||
+        a == 0 ||
+        a == 10 ||
+        a == 127 ||
+        a >= 224 ||
+        (a == 169 && b == 254) ||
+        (a == 172 && b >= 16 && b <= 31) ||
+        (a == 192 && b == 168) ||
+        (a == 100 && b >= 64 && b <= 127)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 final appEnvironmentProvider = Provider<AppEnvironment>(

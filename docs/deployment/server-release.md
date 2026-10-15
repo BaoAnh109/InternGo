@@ -1,0 +1,72 @@
+# Backend thật và mobile release — 2026-10-15
+
+## Yêu cầu hiện hành
+
+Owner đã đổi lựa chọn về **miễn phí, cho phép server ngủ** trong lượt implementation. Yêu cầu 24/7 trước đó được thay thế; mục tiêu còn lại là backend thật dùng chung, mobile release trỏ HTTPS, không Auth Emulator, không startup seed demo.
+
+Triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1b`. Giữ nguyên UI/UX và public Job browsing đã merge trên main. Chọn Render Free + Supabase Free PostgreSQL/private Storage + Firebase Spark Auth/FCM thật; không tạo worker trả phí hoặc bật Firebase Blaze.
+
+## Hiện trạng đã quan sát
+
+- Render service đã tồn tại: `interngo-development`, ID `srv-db7shhon74is73dvqdl0`, region Singapore, Free.
+- URL service do Render hiển thị: `https://interngo-development.onrender.com`; client API base là `https://interngo-development.onrender.com/api`.
+- Deployment cũ `dep-db7shign74is73dvqgj0` từ nhánh deploy / commit `f229eb8` đã FAIL khi startup. Log báo thiếu `DATABASE_URL`, `SUPABASE_STORAGE_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `OTP_HMAC_SECRET`. Đây không phải một backend đang healthy.
+- Chưa kiểm chứng Firebase Admin secret file, Supabase schema/privileges/private bucket, hoặc identity thật từ APK. Không suy ra các phần này đã xong từ việc có project ID.
+- Firebase Android config production trên máy có client cho `vn.interngo.interngo_mobile`, project `interngo-c0ff3`. File này và config client thực tế được Git ignore.
+- Không import các user/file demo trong `.local/migration`; dữ liệu local cũ được giữ nguyên.
+
+## Đưa dịch vụ lên chạy
+
+1. Dùng service Render Free hiện có; kiểm tra source branch là `refactor/production-server`, Dockerfile `backend/Dockerfile`, build context repo root. Manifest ở `deployment/render-free.yaml`. Một API instance phục vụ nhiều điện thoại; không thêm cross-instance adapter hoặc Redis.
+2. Điền credentials trực tiếp vào Render Environment/Secret Files; không paste vào Git hoặc chat. Cần DB DSN có TLS, Supabase server storage key, Brevo key/sender và OTP HMAC secret ngẫu nhiên tối thiểu 32 ký tự. Firebase service account JSON đặt trong Secret Files với `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-admin.json`; project phải khớp Firebase client thật.
+3. Supabase bucket `interngo-private` phải tồn tại và là private. Runtime từ chối public bucket. Tắt Data API nếu không dùng hoặc khóa grants/RLS của bảng nghiệp vụ để client không bypass quyền backend. Runtime DB role chỉ có quyền cần thiết; dùng role migration riêng cho DDL. Không đưa service role/storage key vào mobile.
+4. Kiểm tra schema target và backup trước migration. Apply các Prisma migrations đã commit qua admin image/job có credential riêng hoặc máy operator đã cấu hình cloud DSN; Render Free không có paid pre-deploy/shell. Không migrate trong startup/build. Không chạy seed. Admin đầu tiên được tạo qua `db:bootstrap-admin` với identity thật và xác nhận target, không mật khẩu demo.
+5. Runtime dùng `NODE_ENV=production`, `APP_STAGE=development`, `RUN_SCHEDULER=true`, `DB_POOL_MAX=3`, `STORAGE_PROVIDER=supabase`. APP_STAGE chỉ phân biệt shared development, không làm process bật mailer log OTP. Mọi setting policy trong manifest là config development/demo của hệ thống, không phải phê duyệt chính sách production công khai.
+6. Deploy commit đã kiểm tra; xác minh `/api/health` và `/api/v1/health/ready`. Readiness gồm PostgreSQL và background runner khi bật. Health process 200 không chứng minh credentials auth/storage/email đúng.
+7. Từ máy client chạy `node scripts/verify-cloud.mjs https://interngo-development.onrender.com/api`, rồi nghiệm thu auth, upload/private download, apply/snapshot, chat hai máy khác mạng và restart. Script chỉ đọc dữ liệu, không seed, không tạo/xóa user. Có thể truyền `FIREBASE_ID_TOKEN` qua environment để kiểm tra `/me`; token không được in.
+
+Nếu Supabase project pause, resume từ dashboard. Khi Render ngủ, scheduler/FCM cũng dừng; khi thức runner chạy lại theo dữ liệu đến hạn, giữ lease/retry/transaction hiện có. Không ping giả để tuyên bố có uptime 24/7. Không lưu file lâu dài trên Render filesystem.
+
+## Lấy credentials và điền Render
+
+Mở [Render Environment của service](https://dashboard.render.com/web/srv-db7shhon74is73dvqdl0/env). Không gửi secrets vào chat.
+
+| Setting | Lấy ở đâu | Lưu ý |
+| --- | --- | --- |
+| `DATABASE_URL` | Supabase project → Connect → Session pooler, port 5432 | Thay password bằng database password thật, percent-encode ký tự đặc biệt; dùng TLS. Đây là DSN server, không phải Supabase Project URL. Tách role runtime ít quyền sau khi apply migration bằng role DDL riêng. |
+| `SUPABASE_STORAGE_KEY` | Supabase Project Settings → API Keys → Legacy keys → `service_role` | Không dùng `anon`/publishable key. Adapter hiện gửi JWT service-role trong Authorization; giữ key ở server. |
+| `BREVO_API_KEY` | Brevo → SMTP & API → API Keys → tạo key | Dùng HTTP API key, không dùng SMTP password/key. |
+| `BREVO_SENDER_EMAIL` | Brevo → Senders, domains & dedicated IPs → thêm/xác minh sender | Dùng địa chỉ đã được xác minh và còn quota gửi email. |
+| `OTP_HMAC_SECRET` | File `.local/secrets/otp-hmac-secret.txt` đã được tạo ngẫu nhiên trên máy | Copy nguyên nội dung vào Render; không đổi secret sau mỗi restart. File được Git ignore, không in giá trị vào log. |
+| Firebase Admin JSON | Firebase → Project settings → Service accounts → Generate new private key | Upload vào Render Secret Files tên `firebase-admin.json`; không commit. `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-admin.json` phải trỏ đúng file. |
+
+Ngoài keys, bật Email/Password trong Firebase Authentication và tạo private bucket `interngo-private` trong Supabase Storage nếu chưa có. Điền đủ chưa có nghĩa dữ liệu/schema đã sẵn sàng: kiểm tra target, apply migration, deploy và nghiệm thu API như các bước trên.
+
+Hướng dẫn chính thức: [Supabase connection strings](https://supabase.com/docs/guides/database/connecting-to-postgres), [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys), [Firebase Admin setup](https://firebase.google.com/docs/admin/setup), [Brevo API setup](https://developers.brevo.com/docs/getting-started).
+
+## Build release
+
+Config `config/mobile.production.json` được tạo từ Firebase Android options thật và endpoint Render đã quan sát. Preflight kiểm tra HTTPS/public hostname, không URL credentials/query, không emulator/demo và native options đúng app ID. Chưa có endpoint/config hợp lệ thì không thay bằng localhost.
+
+```powershell
+.\scripts\build-release.ps1 -CheckOnly
+.\scripts\build-release.ps1
+# Hoặc AAB:
+.\scripts\build-release.ps1 -Format appbundle
+# Chạy trên điện thoại bằng cấu hình cloud:
+.\scripts\run-android.ps1 -DeviceId SERIAL
+```
+
+- Flavor `production`, mode release, signing riêng; Gradle từ chối release thiếu key.properties/keystore. Không dùng debug signing.
+- `mobile/android/key.properties` và `.local/release/interngo-upload.jks` là private artifacts trên máy; chủ dự án cần backup chúng ngoài Git để giữ khả năng cập nhật cùng ứng dụng. Không in password vào log.
+- `CHAY_DU_AN.bat` chỉ chạy mobile; không khởi động DB/Node/Firebase Emulator hoặc seed. `TAT_DU_AN.bat` chỉ đóng app trên thiết bị; không tắt server cloud.
+- APK nằm trong `mobile/build/app/outputs/flutter-apk/` sau khi build thành công. Có APK chưa chứng minh server đã ready; cả hai phải được nghiệm thu độc lập.
+
+## Bằng chứng bắt buộc trước khi hoàn tất
+
+- Backend build/tests và migration verifier pass; Flutter analyze/tests pass; signed release build pass.
+- Deployed source SHA/branch đúng bản refactor, readiness và business endpoints cloud pass.
+- Đăng ký/login/reset password, file private, chat/apply, scheduler/outbox thật pass; không seed demo.
+- App trên ít nhất hai thiết bị khác mạng dùng cùng dữ liệu khi máy chạy backend local đã tắt; file/dữ liệu vẫn còn sau redeploy.
+
+Nguồn giới hạn gói: [Render Free](https://render.com/docs/free), [Supabase pricing](https://supabase.com/pricing), [Firebase Storage yêu cầu Blaze](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024). Gói miễn phí không cung cấp cam kết vận hành 24/7.

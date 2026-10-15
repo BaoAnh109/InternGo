@@ -1,12 +1,14 @@
 [CmdletBinding()]
 param(
     [string]$DeviceId,
-    [string]$ApiBaseUrl = 'http://10.0.2.2:4000/api'
+    [string]$ConfigPath = 'config/mobile.production.json'
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $mobileRoot = Join-Path $repoRoot 'mobile'
+if (-not [IO.Path]::IsPathRooted($ConfigPath)) { $ConfigPath = Join-Path $repoRoot $ConfigPath }
+& (Join-Path $PSScriptRoot 'build-release.ps1') -ConfigPath $ConfigPath -CheckOnly
 $tempRoot = Join-Path $repoRoot '.tmp'
 $localAndroidSdk = Join-Path $tempRoot 'android-sdk'
 $localAndroidUserHome = Join-Path $tempRoot 'android-user'
@@ -30,12 +32,9 @@ if (Test-Path (Join-Path $localAndroidSdk 'platform-tools\adb.exe')) {
 $flutterCommand = Get-Command flutter -ErrorAction Stop
 $flutterArgs = @(
     'run',
-    '--dart-define=APP_ENV=development',
-    '--dart-define=USE_FIREBASE_AUTH_EMULATOR=true',
-    '--dart-define=FIREBASE_PROJECT_ID=demo-interngo',
-    '--dart-define=FIREBASE_AUTH_EMULATOR_HOST=10.0.2.2',
-    '--dart-define=FIREBASE_AUTH_EMULATOR_PORT=9099',
-    "--dart-define=API_BASE_URL=$ApiBaseUrl"
+    '--release',
+    '--flavor', 'production',
+    "--dart-define-from-file=$ConfigPath"
 )
 if ($DeviceId) {
     $flutterArgs += @('-d', $DeviceId)
