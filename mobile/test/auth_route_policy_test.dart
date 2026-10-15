@@ -25,6 +25,7 @@ String? _redirect({
   bool accountLoading = false,
   bool accountFailed = false,
   AccountSession? account,
+  String? redirectLocation,
 }) => authRouteRedirect(
   location: location,
   firebaseConfigured: firebaseConfigured,
@@ -35,13 +36,34 @@ String? _redirect({
   accountLoading: accountLoading,
   accountFailed: accountFailed,
   account: account,
+  redirectLocation: redirectLocation,
 );
 
 void main() {
-  test('routes an unauthenticated request to a protected page to login', () {
-    final redirect = _redirect(location: '/candidate');
+  test('opens the job browser for an unauthenticated visitor', () {
+    expect(_redirect(location: '/'), '/candidate');
+    expect(_redirect(location: '/candidate'), isNull);
+    expect(
+      _redirect(
+        location: '/candidate/jobs/40000000-0000-4000-8000-000000000001',
+      ),
+      isNull,
+    );
+  });
 
-    expect(redirect, '/login');
+  test('routes a guest Apply request to login and retains the Job route', () {
+    final redirect = _redirect(location: '/candidate/jobs/job-id/apply');
+
+    expect(Uri.parse(redirect!).path, '/login');
+    expect(
+      Uri.parse(redirect).queryParameters['redirect'],
+      '/candidate/jobs/job-id/apply',
+    );
+  });
+
+  test('allows the public jobs page but protects a private Candidate page', () {
+    expect(_redirect(location: '/candidate'), isNull);
+    expect(_redirect(location: '/candidate/saved'), '/login');
   });
 
   test('keeps unauthenticated visitors on public authentication screens', () {
@@ -53,7 +75,44 @@ void main() {
   test('sends an authenticated Firebase identity without an InternGo account to registration', () {
     final redirect = _redirect(location: '/candidate', authenticated: true);
 
-    expect(redirect, '/register');
+    expect(redirect, isNull);
+    expect(
+      _redirect(location: '/candidate/jobs/job-id/apply', authenticated: true),
+      '/register?redirect=%2Fcandidate%2Fjobs%2Fjob-id%2Fapply',
+    );
+  });
+
+  test('returns an authenticated Candidate to the pending Apply route', () {
+    expect(
+      _redirect(
+        location: '/login',
+        authenticated: true,
+        account: _account(),
+        redirectLocation: '/candidate/jobs/job-id/apply',
+      ),
+      '/candidate/jobs/job-id/apply',
+    );
+  });
+
+  test('ignores external or non-Apply return locations', () {
+    expect(
+      _redirect(
+        location: '/login',
+        authenticated: true,
+        account: _account(),
+        redirectLocation: 'https://example.test',
+      ),
+      '/candidate',
+    );
+    expect(
+      _redirect(
+        location: '/login',
+        authenticated: true,
+        account: _account(),
+        redirectLocation: '/admin/audit-logs',
+      ),
+      '/candidate',
+    );
   });
 
   test('redirects a valid account to its server-assigned role home', () {

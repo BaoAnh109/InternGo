@@ -14,6 +14,17 @@ export function createCatalogsRouter(options: {
   catalogs: ConfiguredCatalogs;
 }): Router {
   const router = Router();
+  router.get('/v1/public/catalogs', (_request, response) => {
+    response.json({
+      success: true,
+      data: {
+        industries: options.catalogs.industries,
+        jobTypes: options.catalogs.jobTypes,
+        workModes: options.catalogs.workModes,
+      },
+      requestId: requestId(response),
+    });
+  });
   router.get(
     '/v1/catalogs',
     createIdentityMiddleware(options.identityVerifier),

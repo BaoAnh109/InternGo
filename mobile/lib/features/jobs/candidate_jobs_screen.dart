@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
+import '../../core/config/build_environment.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_models.dart';
+import 'candidate_browse_components.dart';
 import 'job_models.dart';
 import 'jobs_providers.dart';
 
@@ -37,12 +39,20 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   final _searchController = TextEditingController();
   late _JobTab _tab;
   late Future<JobPageModel> _page;
+  late final Future<Map<String, dynamic>> _browseCatalogs;
+  String? _industry;
+  String? _industryLabel;
+  String? _location;
+  String? _jobType;
+  String? _workMode;
+  String? _workModeLabel;
 
   @override
   void initState() {
     super.initState();
     _tab = widget.showSavedOnly ? _JobTab.saved : _JobTab.discover;
     _page = _load();
+    _browseCatalogs = ref.read(jobsRepositoryProvider).publicBrowseCatalogs();
   }
 
   @override
@@ -51,29 +61,47 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
     super.dispose();
   }
 
-  Future<String> _token() async {
+  Future<String?> _token() async {
     final user = await ref.read(firebaseUserProvider.future);
     final token = await user?.getIdToken();
-    if (token == null || token.isEmpty) {
-      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
-    }
-    return token;
+    return token == null || token.isEmpty ? null : token;
   }
 
   Future<JobPageModel> _load() async {
     final token = await _token();
     final repository = ref.read(jobsRepositoryProvider);
+    if (_tab != _JobTab.discover && token == null) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
     return switch (_tab) {
       _JobTab.discover => repository.browse(
         token: token,
         query: _searchController.text,
+        industry: _industry,
+        location: _location,
+        jobType: _jobType,
+        workMode: _workMode,
       ),
-      _JobTab.recommended => repository.recommendations(token: token),
-      _JobTab.saved => repository.saved(token: token),
+      _JobTab.recommended => repository.recommendations(token: token!),
+      _JobTab.saved => repository.saved(token: token!),
     };
   }
 
-  void _reload() => setState(() => _page = _load());
+  void _reload() {
+    setState(() {
+      _page = _load();
+    });
+  }
+
+  Future<void> _refresh() async {
+    final request = _load();
+    setState(() => _page = request);
+    try {
+      await request;
+    } catch (_) {
+      // FutureBuilder renders the request error in the page.
+    }
+  }
 
   void _changeTab(_JobTab tab) {
     setState(() {
@@ -82,232 +110,326 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
     });
   }
 
+  Future<JobBrowseOption?> _pickCatalogOption(String key, String title) async {
+    final catalogs = await _browseCatalogs;
+    if (!mounted) return null;
+    final options = parseBrowseOptions(catalogs[key]);
+    return showModalBottomSheet<JobBrowseOption>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => BrowseCatalogChoiceSheet(
+        title: title,
+        allLabel: key == 'industries' ? 'Tất cả lĩnh vực' : 'Tất cả hình thức',
+        options: options,
+        selectedKey: key == 'industries' ? _industry : _workMode,
+      ),
+    );
+  }
+
+  Future<void> _chooseIndustry() async {
+    try {
+      final selected = await _pickCatalogOption('industries', 'Chọn lĩnh vực');
+      if (selected == null || !mounted) return;
+      setState(() {
+        _industry = selected.key.isEmpty ? null : selected.key;
+        _industryLabel = selected.key.isEmpty ? null : selected.label;
+        _page = _load();
+      });
+    } catch (_) {
+      _showFilterError();
+    }
+  }
+
+  Future<void> _chooseWorkMode() async {
+    try {
+      final selected = await _pickCatalogOption(
+        'workModes',
+        'Hình thức làm việc',
+      );
+      if (selected == null || !mounted) return;
+      setState(() {
+        _workMode = selected.key.isEmpty ? null : selected.key;
+        _workModeLabel = selected.key.isEmpty ? null : selected.label;
+        _page = _load();
+      });
+    } catch (_) {
+      _showFilterError();
+    }
+  }
+
+  Future<void> _chooseLocation() async {
+    final controller = TextEditingController(text: _location ?? '');
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          MediaQuery.viewInsetsOf(context).bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Chọn địa điểm',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) =>
+                  Navigator.pop(context, controller.text.trim()),
+              decoration: const InputDecoration(
+                hintText: 'Nhập tỉnh/thành phố',
+                prefixIcon: Icon(Icons.location_on_outlined),
+              ),
+            ),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, controller.text.trim()),
+              child: const Text('Áp dụng địa điểm'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('Không giới hạn địa điểm'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (selected == null || !mounted) return;
+    setState(() {
+      _location = selected.isEmpty ? null : selected;
+      _page = _load();
+    });
+  }
+
+  void _selectJobType(String? value) {
+    setState(() {
+      _jobType = value;
+      _page = _load();
+    });
+  }
+
+  void _showFilterError() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Không thể tải danh mục bộ lọc.')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _tab == _JobTab.saved ? 'Việc làm đã lưu' : 'Khám phá việc làm',
+    final isGuest = ref.watch(authSessionProvider).asData?.value == null;
+    final actions = <Widget>[
+      if (isGuest)
+        IconButton(
+          tooltip: 'Đăng nhập',
+          onPressed: () => context.go('/login'),
+          icon: const Icon(Icons.login_rounded, color: Colors.white),
         ),
-        actions: [
-          PopupMenuButton<_CandidateJobsAction>(
-            tooltip: 'Các mục khác',
-            icon: const Icon(Icons.more_vert),
-            onSelected: (action) async {
-              final route = switch (action) {
-                _CandidateJobsAction.profile => '/candidate/profile',
-                _CandidateJobsAction.applications => '/candidate/applications',
-                _CandidateJobsAction.interviews => '/candidate/interviews',
-                _CandidateJobsAction.conversations => '/conversations',
-                _CandidateJobsAction.notifications => '/notifications',
-                _CandidateJobsAction.reports => '/candidate/jobs/reports',
-                _CandidateJobsAction.refresh => null,
-                _CandidateJobsAction.signOut => null,
-              };
-              if (action == _CandidateJobsAction.refresh) {
-                _reload();
-              } else if (action == _CandidateJobsAction.signOut) {
-                await ref.read(authGatewayProvider)?.signOut();
-                ref.invalidate(authSessionProvider);
-              } else {
-                context.push(route!);
-              }
-            },
-            itemBuilder: (context) => const [
-              PopupMenuItem(
-                value: _CandidateJobsAction.profile,
-                child: Text('Hồ sơ ứng viên'),
-              ),
-              PopupMenuItem(
-                value: _CandidateJobsAction.applications,
-                child: Text('Đơn ứng tuyển của tôi'),
-              ),
-              PopupMenuItem(
-                value: _CandidateJobsAction.interviews,
-                child: Text('Phỏng vấn của tôi'),
-              ),
-              PopupMenuItem(
-                value: _CandidateJobsAction.conversations,
-                child: Text('Tin nhắn'),
-              ),
-              PopupMenuItem(
-                value: _CandidateJobsAction.notifications,
-                child: Text('Thông báo'),
-              ),
-              PopupMenuItem(
-                value: _CandidateJobsAction.reports,
-                child: Text('Báo cáo của tôi'),
-              ),
-              PopupMenuItem(
-                value: _CandidateJobsAction.refresh,
-                child: Text('Tải lại danh sách'),
-              ),
-              PopupMenuDivider(),
-              PopupMenuItem(
-                value: _CandidateJobsAction.signOut,
-                child: Text('Đăng xuất'),
-              ),
-            ],
+      if (!isGuest)
+        IconButton(
+          tooltip: 'Thông báo',
+          onPressed: () => context.push('/notifications'),
+          icon: const Icon(
+            Icons.notifications_none_rounded,
+            color: Colors.white,
           ),
-        ],
-      ),
+        ),
+      if (!isGuest)
+        PopupMenuButton<_CandidateJobsAction>(
+          tooltip: 'Các mục khác',
+          iconColor: Colors.white,
+          onSelected: (action) async {
+            final route = switch (action) {
+              _CandidateJobsAction.profile => '/candidate/profile',
+              _CandidateJobsAction.applications => '/candidate/applications',
+              _CandidateJobsAction.interviews => '/candidate/interviews',
+              _CandidateJobsAction.conversations => '/conversations',
+              _CandidateJobsAction.notifications => '/notifications',
+              _CandidateJobsAction.reports => '/candidate/jobs/reports',
+              _CandidateJobsAction.refresh => null,
+              _CandidateJobsAction.signOut => null,
+            };
+            if (action == _CandidateJobsAction.refresh) {
+              _reload();
+            } else if (action == _CandidateJobsAction.signOut) {
+              await ref.read(authGatewayProvider)?.signOut();
+              ref.invalidate(authSessionProvider);
+            } else {
+              context.push(route!);
+            }
+          },
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: _CandidateJobsAction.profile,
+              child: Text('Hồ sơ ứng viên'),
+            ),
+            PopupMenuItem(
+              value: _CandidateJobsAction.applications,
+              child: Text('Đơn ứng tuyển của tôi'),
+            ),
+            PopupMenuItem(
+              value: _CandidateJobsAction.interviews,
+              child: Text('Phỏng vấn của tôi'),
+            ),
+            PopupMenuItem(
+              value: _CandidateJobsAction.conversations,
+              child: Text('Tin nhắn'),
+            ),
+            PopupMenuItem(
+              value: _CandidateJobsAction.notifications,
+              child: Text('Thông báo'),
+            ),
+            PopupMenuItem(
+              value: _CandidateJobsAction.reports,
+              child: Text('Báo cáo của tôi'),
+            ),
+            PopupMenuItem(
+              value: _CandidateJobsAction.refresh,
+              child: Text('Tải lại danh sách'),
+            ),
+            PopupMenuDivider(),
+            PopupMenuItem(
+              value: _CandidateJobsAction.signOut,
+              child: Text('Đăng xuất'),
+            ),
+          ],
+        ),
+    ];
+    final isSaved = _tab == _JobTab.saved;
+
+    return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            if (_tab != _JobTab.saved)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: _DiscoveryHero(),
-              ),
-            if (_tab != _JobTab.saved)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: SegmentedButton<_JobTab>(
-                  segments: const [
-                    ButtonSegment(
-                      value: _JobTab.discover,
-                      label: Text('Khám phá'),
-                      icon: Icon(Icons.search),
+        top: false,
+        child: FutureBuilder<JobPageModel>(
+          future: _page,
+          builder: (context, snapshot) {
+            final jobs = snapshot.data?.items ?? const <JobCardModel>[];
+            return RefreshIndicator(
+              onRefresh: _refresh,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: JobBrowseHeader(
+                      title: isSaved ? 'Việc làm đã lưu' : 'InternGo',
+                      subtitle: isSaved
+                          ? 'Những cơ hội bạn muốn xem lại'
+                          : 'Khám phá cơ hội thực tập phù hợp',
+                      actions: actions,
+                      showSearch: _tab == _JobTab.discover,
+                      showFilters: _tab == _JobTab.discover,
+                      searchController: _searchController,
+                      onSearch: (_) => _reload(),
+                      industryLabel: _industryLabel ?? 'Chọn lĩnh vực',
+                      locationLabel: _location ?? 'Chọn địa điểm',
+                      onIndustryTap: _chooseIndustry,
+                      onLocationTap: _chooseLocation,
                     ),
-                    ButtonSegment(
-                      value: _JobTab.recommended,
-                      label: Text('Gợi ý'),
-                      icon: Icon(Icons.auto_awesome_outlined),
-                    ),
-                  ],
-                  selected: {_tab},
-                  onSelectionChanged: (selection) =>
-                      _changeTab(selection.first),
-                  showSelectedIcon: false,
-                ),
-              ),
-            if (_tab == _JobTab.discover)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: TextField(
-                  controller: _searchController,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _reload(),
-                  decoration: InputDecoration(
-                    hintText: 'Tìm vị trí, công ty…',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: IconButton(
-                      tooltip: 'Tìm kiếm',
-                      onPressed: _reload,
-                      icon: const Icon(Icons.arrow_forward),
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
                   ),
-                ),
-              ),
-            Expanded(
-              child: FutureBuilder<JobPageModel>(
-                future: _page,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snapshot.hasError) {
-                    return _LoadError(
-                      message: _errorMessage(snapshot.error),
-                      onRetry: _reload,
-                    );
-                  }
-                  final jobs = snapshot.data?.items ?? const <JobCardModel>[];
-                  if (jobs.isEmpty) {
-                    return _EmptyJobs(tab: _tab, onRefresh: _reload);
-                  }
-                  return RefreshIndicator(
-                    onRefresh: () async => _reload(),
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                      itemCount: jobs.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 12),
-                      itemBuilder: (context, index) => _JobCard(
-                        job: jobs[index],
-                        onTap: () => context.push(
-                          '/candidate/jobs/${jobs[index].id}',
-                          extra: _tab == _JobTab.saved,
+                  if (_tab == _JobTab.discover)
+                    const SliverToBoxAdapter(
+                      child: JobPromoCarouselPlaceholder(),
+                    ),
+                  if (_tab != _JobTab.saved && !isGuest)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                        child: SegmentedButton<_JobTab>(
+                          segments: const [
+                            ButtonSegment(
+                              value: _JobTab.discover,
+                              label: Text('Khám phá'),
+                              icon: Icon(Icons.search_rounded),
+                            ),
+                            ButtonSegment(
+                              value: _JobTab.recommended,
+                              label: Text('Gợi ý'),
+                              icon: Icon(Icons.auto_awesome_outlined),
+                            ),
+                          ],
+                          selected: {_tab},
+                          onSelectionChanged: (selection) =>
+                              _changeTab(selection.first),
+                          showSelectedIcon: false,
                         ),
                       ),
                     ),
-                  );
-                },
+                  if (_tab == _JobTab.discover)
+                    SliverToBoxAdapter(
+                      child: JobTypeFilterChips(
+                        catalogs: _browseCatalogs,
+                        selectedKey: _jobType,
+                        onSelected: _selectJobType,
+                        workModeLabel: _workModeLabel ?? 'Hình thức',
+                        onWorkMode: _chooseWorkMode,
+                      ),
+                    ),
+                  SliverToBoxAdapter(
+                    child: BrowseResultsHeading(
+                      title: switch (_tab) {
+                        _JobTab.discover => 'Việc làm dành cho bạn',
+                        _JobTab.recommended => 'Gợi ý phù hợp',
+                        _JobTab.saved => 'Danh sách đã lưu',
+                      },
+                      resultCount: snapshot.data?.total,
+                    ),
+                  ),
+                  if (snapshot.connectionState == ConnectionState.waiting)
+                    const SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (snapshot.hasError)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _LoadError(
+                        message: _errorMessage(snapshot.error),
+                        onRetry: _reload,
+                      ),
+                    )
+                  else if (jobs.isEmpty)
+                    SliverFillRemaining(
+                      hasScrollBody: false,
+                      child: _EmptyJobs(tab: _tab, onRefresh: _reload),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                      sliver: SliverList.separated(
+                        itemCount: jobs.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) => _JobCard(
+                          job: jobs[index],
+                          onTap: () => context.push(
+                            '/candidate/jobs/${jobs[index].id}',
+                            extra: _tab == _JobTab.saved,
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                ],
               ),
-            ),
-          ],
+            );
+          },
         ),
       ),
       bottomNavigationBar: InternGoNavigationBar(
         role: UserRole.candidate,
         selectedIndex: _tab == _JobTab.saved ? 1 : 0,
+        isGuest: isGuest,
       ),
     );
   }
-}
-
-class _DiscoveryHero extends StatelessWidget {
-  const _DiscoveryHero();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(18, 16, 16, 16),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [InternGoTheme.primary, InternGoTheme.primaryDeep],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(22),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'ĐÚNG VIỆC. ĐÚNG NGƯỜI.',
-                style: TextStyle(
-                  color: Color(0xFFD6E4FF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.7,
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                'Mở lối cho kỳ thực tập tiếp theo',
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: Colors.white, fontSize: 17, height: 1.35),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                'Khám phá cơ hội phù hợp với bạn.',
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: const Color(0xFFEAF1FF)),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 12),
-        Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(17),
-          ),
-          child: const Icon(
-            Icons.auto_awesome_outlined,
-            color: Colors.white,
-            size: 24,
-          ),
-        ),
-      ],
-    ),
-  );
 }
 
 class CandidateJobDetailScreen extends ConsumerStatefulWidget {
@@ -341,12 +463,12 @@ class _CandidateJobDetailScreenState
   Future<JobCardModel> _load() async {
     final user = await ref.read(firebaseUserProvider.future);
     final token = await user?.getIdToken();
-    if (token == null || token.isEmpty) {
-      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
-    }
     return ref
         .read(jobsRepositoryProvider)
-        .detail(token: token, jobId: widget.jobId);
+        .detail(
+          token: token == null || token.isEmpty ? null : token,
+          jobId: widget.jobId,
+        );
   }
 
   Future<void> _toggleSave() async {
@@ -384,8 +506,23 @@ class _CandidateJobDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final isGuest = ref.watch(authSessionProvider).asData?.value == null;
+    final canSignIn = ref.watch(firebaseClientConfiguredProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Chi tiết công việc')),
+      appBar: AppBar(
+        backgroundColor: InternGoTheme.primaryDeep,
+        foregroundColor: Colors.white,
+        title: const Text('Chi tiết công việc'),
+        actions: [
+          if (isGuest && canSignIn)
+            TextButton.icon(
+              onPressed: () => context.go('/login'),
+              icon: const Icon(Icons.login_rounded),
+              label: const Text('Đăng nhập'),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+            ),
+        ],
+      ),
       body: FutureBuilder<JobCardModel>(
         future: _job,
         builder: (context, snapshot) {
@@ -400,56 +537,15 @@ class _CandidateJobDetailScreenState
           }
           final job = snapshot.data!;
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
             children: [
-              Text(
-                job.companyName,
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(color: InternGoTheme.primary),
+              _JobDetailHero(job: job),
+              const SizedBox(height: 14),
+              _JobFactCard(
+                location: job.location,
+                deadline: _date(job.applicationDeadline),
               ),
-              const SizedBox(height: 8),
-              Text(
-                job.title,
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                job.location ?? 'Địa điểm linh hoạt',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 20),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Mức lương',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        job.salaryLabel,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      if (job.salaryPeriodKey != null)
-                        Text(
-                          job.salaryPeriodKey!,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Hạn ứng tuyển',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(_date(job.applicationDeadline)),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 14),
               _DetailSection(title: 'Mô tả công việc', body: job.description),
               _DetailSection(title: 'Yêu cầu', body: job.requirements),
               if (job.skills.isNotEmpty)
@@ -459,49 +555,266 @@ class _CandidateJobDetailScreenState
                   title: 'Vì sao phù hợp',
                   body: job.matchReasons.join('\n'),
                 ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () =>
-                    context.push('/candidate/jobs/${widget.jobId}/apply'),
-                icon: const Icon(Icons.send_outlined),
-                label: const Text('Ứng tuyển công việc này'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () =>
-                    context.push('/candidate/jobs/${widget.jobId}/chat'),
-                icon: const Icon(Icons.chat_bubble_outline),
-                label: const Text('Liên hệ nhà tuyển dụng'),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                onPressed: _saving ? null : _toggleSave,
-                icon: Icon(
-                  _saved
-                      ? Icons.bookmark_remove_outlined
-                      : Icons.bookmark_add_outlined,
+              if (!isGuest) ...[
+                const SizedBox(height: 4),
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      context.push('/candidate/jobs/${widget.jobId}/chat'),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('Nhắn tin nhà tuyển dụng'),
                 ),
-                label: Text(
-                  _saving
-                      ? 'Đang lưu…'
-                      : _saved
-                      ? 'Bỏ lưu công việc'
-                      : 'Lưu công việc',
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: _saving ? null : _toggleSave,
+                  icon: Icon(
+                    _saved
+                        ? Icons.bookmark_remove_outlined
+                        : Icons.bookmark_add_outlined,
+                  ),
+                  label: Text(
+                    _saving
+                        ? 'Đang lưu…'
+                        : _saved
+                        ? 'Bỏ lưu công việc'
+                        : 'Lưu công việc',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextButton.icon(
-                onPressed: () =>
-                    context.push('/candidate/jobs/${widget.jobId}/report'),
-                icon: const Icon(Icons.flag_outlined),
-                label: const Text('Báo cáo tin tuyển dụng'),
-              ),
+                const SizedBox(height: 2),
+                TextButton.icon(
+                  onPressed: () =>
+                      context.push('/candidate/jobs/${widget.jobId}/report'),
+                  icon: const Icon(Icons.flag_outlined),
+                  label: const Text('Báo cáo tin tuyển dụng'),
+                ),
+              ],
             ],
           );
         },
       ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: InternGoTheme.border)),
+          ),
+          child: FutureBuilder<JobCardModel>(
+            future: _job,
+            builder: (context, snapshot) => FilledButton.icon(
+              onPressed: snapshot.hasData
+                  ? () => context.push('/candidate/jobs/${widget.jobId}/apply')
+                  : null,
+              icon: const Icon(Icons.send_rounded),
+              label: Text(
+                isGuest ? 'Đăng nhập để ứng tuyển' : 'Ứng tuyển ngay',
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
+}
+
+class _JobDetailHero extends StatelessWidget {
+  const _JobDetailHero({required this.job});
+
+  final JobCardModel job;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [InternGoTheme.primaryDeep, InternGoTheme.primary],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(24),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.17),
+                borderRadius: BorderRadius.circular(15),
+                border: Border.all(color: Colors.white24),
+              ),
+              child: Text(
+                job.companyName.isEmpty
+                    ? 'I'
+                    : job.companyName[0].toUpperCase(),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                job.companyName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium
+                    ?.copyWith(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        Text(
+          job.title,
+          style: Theme.of(context).textTheme.headlineMedium
+              ?.copyWith(color: Colors.white, fontSize: 24),
+        ),
+        const SizedBox(height: 14),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            _HeroBadge(label: _catalogLabel(job.jobTypeKey)),
+            _HeroBadge(label: _catalogLabel(job.workModeKey)),
+          ].where((badge) => badge.label.isNotEmpty).toList(growable: false),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          job.salaryLabel,
+          style: Theme.of(context).textTheme.headlineMedium
+              ?.copyWith(color: Colors.white, fontSize: 22),
+        ),
+        if (job.salaryPeriodKey != null)
+          Text(
+            _catalogLabel(job.salaryPeriodKey),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: Colors.white70),
+          ),
+      ],
+    ),
+  );
+}
+
+class _HeroBadge extends StatelessWidget {
+  const _HeroBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.16),
+      borderRadius: BorderRadius.circular(10),
+      border: Border.all(color: Colors.white30),
+    ),
+    child: Text(
+      label,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
+}
+
+class _JobFactCard extends StatelessWidget {
+  const _JobFactCard({required this.location, required this.deadline});
+
+  final String? location;
+  final String deadline;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          _FactRow(
+            icon: Icons.location_on_outlined,
+            label: 'Địa điểm',
+            value: location?.isNotEmpty == true ? location! : 'Linh hoạt',
+          ),
+          const Divider(height: 22),
+          _FactRow(
+            icon: Icons.event_available_outlined,
+            label: 'Hạn ứng tuyển',
+            value: deadline,
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _FactRow extends StatelessWidget {
+  const _FactRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: InternGoTheme.primarySurface,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Icon(icon, size: 19, color: InternGoTheme.primary),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            Text(value, style: Theme.of(context).textTheme.labelLarge),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+String _catalogLabel(String? key) {
+  if (key == null || key.isEmpty) return '';
+  return switch (key) {
+    'INTERNSHIP' => 'Thực tập',
+    'PART_TIME' => 'Bán thời gian',
+    'FULL_TIME' => 'Toàn thời gian',
+    'CONTRACT' => 'Hợp đồng',
+    'REMOTE' => 'Làm việc từ xa',
+    'HYBRID' => 'Kết hợp',
+    'ONSITE' => 'Tại văn phòng',
+    'HOUR' || 'HOURLY' => 'Theo giờ',
+    'DAY' || 'DAILY' => 'Theo ngày',
+    'MONTH' || 'MONTHLY' => 'Theo tháng',
+    _ =>
+      key
+          .split('_')
+          .map(
+            (part) => part.isEmpty
+                ? part
+                : '${part[0]}${part.substring(1).toLowerCase()}',
+          )
+          .join(' '),
+  };
 }
 
 class _JobCard extends StatelessWidget {

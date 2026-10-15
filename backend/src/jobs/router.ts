@@ -73,6 +73,7 @@ const JobListQuery = z.object({
   q: z.string().trim().max(160).optional(),
   skillIds: SkillIdsQuery,
   location: z.string().trim().max(200).optional(),
+  industry: z.string().trim().max(100).optional(),
   jobType: z.string().trim().max(100).optional(),
   workMode: z.string().trim().max(100).optional(),
 });
@@ -239,7 +240,7 @@ export function createJobsRouter(options: {
     });
   });
 
-  router.get('/v1/jobs', identity, account, candidate, async (request, response) => {
+  router.get('/v1/jobs', async (request, response) => {
     if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Job database is not configured.');
     const query = JobListQuery.parse(request.query);
     const publicWhere = publicJobWhere(now(), options.catalogs);
@@ -254,6 +255,7 @@ export function createJobsRouter(options: {
           ],
         }] : []),
         ...(query.location ? [{ location: { contains: query.location, mode: 'insensitive' as const } }] : []),
+        ...(query.industry ? [{ company: { is: { industryKey: query.industry } } }] : []),
         ...(query.jobType ? [{ jobTypeKey: query.jobType }] : []),
         ...(query.workMode ? [{ workModeKey: query.workMode }] : []),
         ...(query.skillIds.length > 0 ? [{ skills: { some: { skillId: { in: query.skillIds } } } }] : []),
@@ -275,6 +277,17 @@ export function createJobsRouter(options: {
       meta: pagination(query.page, query.pageSize, total),
       requestId: requestId(response),
     });
+  });
+
+  router.get('/v1/public/jobs/:jobId', async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Job database is not configured.');
+    const jobId = z.uuid().parse(request.params.jobId);
+    const publicJob = await options.prisma.job.findFirst({
+      where: { AND: [{ id: jobId }, publicJobWhere(now(), options.catalogs)] },
+      include: JobInclude,
+    });
+    if (!publicJob) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Job was not found.');
+    response.json({ success: true, data: mapJob(publicJob), requestId: requestId(response) });
   });
 
   router.get('/v1/jobs/recommendations', identity, account, candidate, async (request, response) => {

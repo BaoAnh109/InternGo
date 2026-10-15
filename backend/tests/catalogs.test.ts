@@ -16,7 +16,7 @@ function catalogApp(role = 'CANDIDATE') {
   const catalogs = {
     jobTypes: [{ key: 'EXAMPLE_ONLY', label: 'Development example (not approved policy)' }],
     workModes: [],
-    industries: [],
+    industries: [{ key: 'TECH', label: 'Technology' }],
     educationLevels: [],
     salaryPeriods: [],
     interviewModes: [],
@@ -31,6 +31,18 @@ function catalogApp(role = 'CANDIDATE') {
 }
 
 describe('configured business catalogs', () => {
+  it('returns public browse filters without authentication', async () => {
+    const response = await request(catalogApp())
+      .get('/api/v1/public/catalogs');
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({
+      industries: [{ key: 'TECH', label: 'Technology' }],
+      jobTypes: [{ key: 'EXAMPLE_ONLY', label: 'Development example (not approved policy)' }],
+      workModes: [],
+    });
+  });
+
   it('returns the environment catalog to an authenticated Candidate', async () => {
     const response = await request(catalogApp())
       .get('/api/v1/catalogs')
