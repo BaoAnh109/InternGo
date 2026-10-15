@@ -1,4 +1,4 @@
-# Backend thật và mobile release — 2026-10-15
+# Backend thật và mobile release — cập nhật 2026-10-16
 
 ## Yêu cầu hiện hành
 
@@ -13,13 +13,15 @@ Triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1
 - Deployment cũ `dep-db7shign74is73dvqgj0` từ nhánh deploy / commit `f229eb8` đã FAIL khi startup. Log báo thiếu `DATABASE_URL`, `SUPABASE_STORAGE_KEY`, `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `OTP_HMAC_SECRET`. Đây không phải một backend đang healthy.
 - Ngày 2026-10-16, owner xác nhận đã đổi database password và cập nhật Render. Đã tải lại dashboard và thấy đủ tên biến database/storage/OTP/Brevo cùng Secret Files `firebase-admin.json`; chỉ sự hiện diện của biến chưa chứng minh giá trị đúng.
 - Đã đổi source branch của service sang `refactor/production-server`. Deployment `dep-db8gj3u89jmc73dn7ol0` / `7fc3c64` được hủy để đồng bộ cổng; image, manifest và Render Environment hiện dùng `PORT=10000`, health path `/api/v1/health/ready`. Deployment tiếp theo `dep-db8glb8473hc73et6uqg` / `a0cd922` đã start process nhưng readiness trả 503; log dịch vụ xác nhận Prisma `P1011`, self-signed certificate in certificate chain. Không coi process start là Live.
-- Bản sửa TLS đóng gói public CA tải từ Supabase Database Settings và bổ sung `sslrootcert` cùng `sslmode=verify-full` cho hostname PostgreSQL/pooler của Supabase. Không vô hiệu CA/hostname verification. CA và nguồn/fingerprint nằm trong `backend/assets/certificates/`; chưa nghiệm thu deployment chứa bản sửa này.
+- Bản sửa TLS đóng gói public CA tải từ Supabase Database Settings và bổ sung `sslrootcert` cùng `sslmode=verify-full` cho hostname PostgreSQL/pooler của Supabase. Không vô hiệu CA/hostname verification. CA và nguồn/fingerprint nằm trong `backend/assets/certificates/`.
+- Deployment `dep-db8gqeeq1p3s73db4qk0`, source `13cff994afa4282cf8193cf0bb2e299a2f3a7ca5`, đã **Deploy succeeded / Live** lúc khoảng 00:30 ngày 2026-10-16 (GMT+7). `/api/health`, `/api/v1/health/ready`, `/api/v1/public/catalogs`, `/api/v1/jobs` đều trả 200. Readiness thực thi truy vấn PostgreSQL và kiểm tra runner; startup cũng đã kiểm tra bucket private bằng storage credential runtime.
 - Supabase `_prisma_migrations` có hai bản ghi đã finished, không rollback: `20261007130000_foundation` và `20261014160000_realtime_adapter`. SHA-256 của hai file trong nhánh refactor khớp checksum trên cloud. Đã khôi phục nguyên migration transport từ nhánh deploy để giữ lịch sử; runtime vẫn dùng một API instance, không bật PostgreSQL Socket.IO adapter. Chưa chạy schema diff đầy đủ hay nghiệm thu runtime DB role.
 - Dashboard Supabase cảnh báo bảng public chưa bật RLS. Đã tắt và lưu **Enable Data API** trong Integrations → Data API; app dùng kết nối PostgreSQL trực tiếp và Storage API, không dùng PostgREST. Không bật lại Data API trước khi khóa grants/RLS cho bảng nghiệp vụ. Cấu hình này không thay thế việc giới hạn quyền runtime DB role.
 - Bucket `interngo-private` tồn tại; trong Bucket settings, **Public bucket** tắt, giới hạn 5 MB, MIME `application/pdf`, `image/jpeg`, `image/png`, không có Storage policy. Đây là kiểm chứng cấu hình dashboard; chưa thử upload/download bằng credential runtime.
-- Chưa nghiệm thu Firebase identity thật từ APK. Không suy ra điều này đã xong từ việc có project ID hoặc tên biến. Sau sự cố URL chứa password xuất hiện trong đầu ra kiểm tra giao diện, owner đã xác nhận đổi password/cập nhật Render; không lưu URL đó vào tài liệu/Git.
+- Firebase Authentication ban đầu chưa khởi tạo (`CONFIGURATION_NOT_FOUND`). Đã khởi tạo và bật Email/Password trên project `interngo-c0ff3`; console xác nhận **Enabled**, vẫn ở gói Spark. Chưa nghiệm thu đăng ký/login bằng identity thật từ APK. Sau sự cố URL chứa password xuất hiện trong đầu ra kiểm tra giao diện, owner đã xác nhận đổi password/cập nhật Render; không lưu URL đó vào tài liệu/Git.
 - Firebase Android config production trên máy có client cho `vn.interngo.interngo_mobile`, project `interngo-c0ff3`. File này và config client thực tế được Git ignore.
 - Không import các user/file demo trong `.local/migration`; dữ liệu local cũ được giữ nguyên.
+- APK production release đã cài trên AVD `Pixel_8` / Android API 35, `emulator-5554`. Luồng xem việc làm công khai tải được từ HTTPS server và hiển thị 0 việc làm, khớp database cloud hiện tại. Đây là kiểm chứng một máy ảo, chưa phải hai thiết bị khác mạng.
 
 ## Đưa dịch vụ lên chạy
 
@@ -73,15 +75,19 @@ Config `config/mobile.production.json` được tạo từ Firebase Android opti
 ### Kết quả kiểm tra của nhánh refactor
 
 - Backend build PASS; 27 test files / 149 tests PASS; migration foundation trên PGlite PASS (39 bảng). Đây chưa phải migration lên Supabase.
-- Bản sửa TLS ngày 2026-10-16: backend build PASS, 28 test files / 153 tests PASS. Driver pg thực tế tải đúng CA, giữ hostname verification cả khi bật libpq compatibility; password có ký tự được encode vẫn được bảo toàn. Đây chưa thay thế nghiệm thu TLS từ Render.
+- Bản sửa TLS ngày 2026-10-16: backend build PASS, 28 test files / 153 tests PASS. Driver pg thực tế tải đúng CA, giữ hostname verification cả khi bật libpq compatibility; password có ký tự được encode vẫn được bảo toàn. Deployment Live và readiness 200 sau bản sửa xác nhận kết nối TLS từ Render hoạt động.
 - Sau khi đối chiếu lịch sử cloud, verifier đã được đổi sang áp dụng toàn bộ thư mục migrations theo thứ tự: 2 migrations PASS trên PGlite (40 bảng, gồm bảng transport lịch sử). Hai checksum đã đối chiếu từ bảng `_prisma_migrations` trên dashboard: foundation `c6efb77502e95a28ffda97043a40d8fa5cb375adae37a1a884bb2b00e7c7224c`, realtime `56605379fa8598f30a82f933eb2b38acd8b54a13128d1da8b1a6ab2440b26a85`. Không apply hay import dữ liệu trong lần đối chiếu này.
 - Flutter analyze PASS, 67 tests PASS. Build signed APK production release PASS cho ARM32 (18,988,198 bytes), ARM64 (21,333,724 bytes), x86_64 (22,899,419 bytes).
 - ARM32 APK qua `apksigner verify`: cert `CN=InternGo, OU=Mobile, O=HUIT, C=VN`, SHA-256 fingerprint `7b193529ac20c8d17bbea7a00732baa018c80156442f0ecfb15960d4eaa57883`; không debug certificate. Package `vn.interngo.interngo_mobile`, minSdk 24, targetSdk 36; không có flag application-debuggable trong badging.
 - Đã mở `lib/armeabi-v7a/libapp.so` trong APK và xác minh có URL `https://interngo-development.onrender.com/api` trong compiled Dart artifact.
-- SHA-256 ARM32 APK: `FDD550FCDA1F5C93B4EE9335D3B52327F79086FA9149331B69F5237CAD56C199`.
+- Bản APK đã rebuild sau sửa timeout ngày 2026-10-16; SHA-256 hiện tại: ARM32 `5511B87F283E1074FB6F91D74AA2B4DC8B9B902334802C170D4BE2DD290B88A2`, ARM64 `46DC0E93B1BDA2BA9FFB2F8A4DC0942D0FCBDCF67F946FFA4AC12DC78EA4315B`, x86_64 `216085E735B64C6F28C9848080BC56703D34C3679FAF303CDE20836F1E183F54`. ARM64 qua `apksigner verify` với cùng release certificate; x86_64 đã cài lại bằng `adb install -r` và tải được danh mục/jobs từ server thật.
 - Lần build đầu crash do JVM thiếu native memory với Gradle heap 8 GiB/metaspace 4 GiB; sau khi giảm heap 2 GiB, metaspace 768 MiB và workers=2, build lại thành công. Không vô hiệu shrinker hoặc chuyển sang debug để vượt gate.
-- Source thay đổi đã push lên `refactor/production-server`; không merge main, không đổi nhánh source của Render và không redeploy khi credentials vẫn thiếu. CI definition đã commit nhưng chưa đọc được kết quả GitHub Actions qua API unauthenticated (HTTP 404), không tuyên bố CI/container checks pass.
-- Cloud acceptance vẫn PENDING: deployment cũ failed vì thiếu credentials như mục hiện trạng; chưa kiểm chứng auth/email/storage/database và hai thiết bị khác mạng.
+- Flutter analyze PASS và 68 tests PASS sau khi tăng receive timeout API/health lên 90 giây để chờ Render Free thức dậy. Test dùng HTTP server trì hoãn phản hồi 16 giây, vượt ngưỡng timeout cũ; không tự retry các thao tác ghi. Debug manifest bỏ override cleartext cũ gây lỗi manifest merger và kế thừa HTTPS policy từ main.
+- Kiểm tra cloud 8/8 PASS: bốn endpoint công khai/readiness trả 200; `/me`, catalogs có bảo vệ và tạo job thiếu auth trả 401; token giả cũng bị từ chối. Public catalogs có 11 lĩnh vực, jobs có 0 bản ghi. Kết quả không chứng minh ghi dữ liệu hoặc xác thực identity thật thành công.
+- Source thay đổi đã push lên `refactor/production-server`; Render chạy đúng source refactor, không merge main. CI definition đã commit nhưng chưa đọc được kết quả GitHub Actions qua API unauthenticated (HTTP 404), không tuyên bố GitHub CI pass.
+- Backend runtime trên Render giữ SHA `13cff99`; các sửa timeout/manifest mobile và tài liệu sau đó không đổi backend image, không cần redeploy server.
+- Bằng chứng cục bộ được Git ignore trong `.local/verification/`: `render-live-13cff99.png`, `firebase-email-password-enabled.png`, `android-release-cloud.png`, `cloud-acceptance.json`. Không lưu credential hoặc token trong các kết quả này.
+- Nghiệm thu cloud còn lại: identity thật, email OTP/reset, upload/download file private, chat/apply và hai thiết bị khác mạng; chưa tuyên bố các luồng này pass.
 
 ### Các gate còn lại
 
