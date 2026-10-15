@@ -1,15 +1,23 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 
 const currentDirectory = fileURLToPath(new URL('.', import.meta.url));
-const migrationPath = resolve(currentDirectory, '../prisma/migrations/20261007130000_foundation/migration.sql');
-const sql = await readFile(migrationPath, 'utf8');
+const migrationsDirectory = resolve(currentDirectory, '../prisma/migrations');
+const migrations = (await readdir(migrationsDirectory, { withFileTypes: true }))
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name)
+  .sort();
+if (migrations.length === 0) throw new Error('No committed migrations found.');
 const database = new PGlite();
 
 try {
-  await database.exec(sql);
+  for (const migration of migrations) {
+    const sql = await readFile(resolve(migrationsDirectory, migration, 'migration.sql'), 'utf8');
+    await database.exec(sql);
+    console.log(`Applied ${migration}.`);
+  }
   const result = await database.query(`
     SELECT count(*)::integer AS table_count
     FROM information_schema.tables
@@ -17,9 +25,9 @@ try {
   `);
   const tableCount = result.rows[0]?.table_count;
   if (typeof tableCount !== 'number' || tableCount < 30) {
-    throw new Error('Foundation migration did not create the expected relational schema.');
+    throw new Error('Migrations did not create the expected relational schema.');
   }
-  console.log(`Foundation migration applied successfully (${tableCount} tables).`);
+  console.log(`${migrations.length} migrations applied successfully (${tableCount} tables).`);
 } finally {
   await database.close();
 }
