@@ -15,12 +15,12 @@ FROM build AS production-deps
 RUN npm prune --omit=dev
 
 FROM node:24.20.0-bookworm-slim AS runtime
-ENV NODE_ENV=production PORT=8080
+ENV NODE_ENV=production PORT=10000
 WORKDIR /app/backend
 COPY --from=production-deps --chown=node:node /app/backend/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/backend/dist ./dist
 COPY --from=build --chown=node:node /app/backend/assets ./assets
 COPY --from=build --chown=node:node /app/backend/package.json ./package.json
 USER node
-EXPOSE 8080
+EXPOSE 10000
 CMD ["node", "dist/server.js"]
