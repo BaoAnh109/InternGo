@@ -4,7 +4,7 @@
 
 ## Cloud miễn phí
 
-Phương án hiện hành: Render Free cho API/tác vụ nền, Supabase Free cho PostgreSQL/file private, Firebase Spark cho Auth/FCM. Owner chấp nhận sleep/cold start và tác vụ nền trễ. **Service Render hiện có nhưng deploy cũ thất bại vì thiếu credentials; chưa thể coi backend đã sẵn sàng.** Chi tiết ở [server release](docs/deployment/server-release.md).
+Phương án hiện hành: Render Free cho API/tác vụ nền, Supabase Free cho PostgreSQL/file private, Firebase Spark cho Auth/FCM. Owner chấp nhận sleep/cold start và tác vụ nền trễ. **Backend đã Live; health, readiness, danh mục và danh sách việc làm đã kiểm tra thành công trên cloud.** Firebase Email/Password đã bật và API đã xác nhận identity/role của Admin đầu tiên. Chi tiết và các luồng còn cần nghiệm thu ở [server release](docs/deployment/server-release.md).
 
 Endpoint do Render cấp: `https://interngo-development.onrender.com/api`. Kiểm tra sau deploy:
 
@@ -31,6 +31,8 @@ Health/readiness thành công chưa thay thế kiểm tra đăng nhập, email, 
 `CHAY_DU_AN.bat` chỉ chạy app với cấu hình cloud, không start backend/emulator/seed. `TAT_DU_AN.bat` chỉ đóng app trên điện thoại, không dừng server cloud. APK sau build thành công ở `mobile/build/app/outputs/flutter-apk/`.
 
 Release bị chặn khi thiếu cấu hình hoặc khóa ký. App không còn default local URL, Firebase demo identity hoặc lệnh `useAuthEmulator`. Server credentials không được đưa vào config client, APK hoặc Git.
+
+CI kiểm tra backend, Docker runtime, Flutter analyze/tests và compile APK flavor `development` với cấu hình native placeholder. APK kiểm tra này không có endpoint/identity và không được phát hành làm bản dùng thử. APK production được build bằng cấu hình thật và khóa ký riêng theo các lệnh ở trên.
 
 ## Backend
 
