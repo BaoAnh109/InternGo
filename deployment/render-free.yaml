@@ -1,12 +1,12 @@
 # Review this template, then connect the repository in Render as a Blueprint.
-# Refactor starts from main; one free instance, no automatic seed or migration.
+# main is the production release source; one free instance, no startup seed/migration.
 services:
   - type: web
     name: interngo-development
     runtime: docker
     plan: free
     region: singapore
-    branch: refactor/production-server
+    branch: main
     dockerfilePath: ./backend/Dockerfile
     dockerContext: .
     autoDeployTrigger: 'off'
