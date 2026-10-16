@@ -55,6 +55,14 @@ const EmptyCatalogs: ConfiguredCatalogs = {
 
 const RuntimeEnvironment = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  APP_STAGE: z.enum(['local', 'development', 'production']).optional(),
+  FIREBASE_CREDENTIAL_MODE: z.enum(['auto', 'adc', 'service-account']).default('auto'),
+  RUN_SCHEDULER: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  STORAGE_PROVIDER: z.enum(['firebase', 'supabase']).default('firebase'),
+  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_STORAGE_KEY: optionalString,
+  SUPABASE_STORAGE_BUCKET: optionalString,
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   CORS_ORIGINS: z.string().default(''),
@@ -101,10 +109,18 @@ const RuntimeEnvironment = z.object({
 
 export interface RuntimeConfig {
   nodeEnv: 'development' | 'test' | 'production';
+  appStage: 'local' | 'development' | 'production';
+  firebaseCredentialMode: 'auto' | 'adc' | 'service-account';
+  schedulerEnabled: boolean;
+  databasePoolMax: number;
   port: number;
   logLevel: string;
   corsOrigins: string[];
   databaseUrl: string | undefined;
+  storageProvider: 'firebase' | 'supabase';
+  supabaseUrl: string | undefined;
+  supabaseStorageKey: string | undefined;
+  supabaseStorageBucket: string | undefined;
   catalogs: ConfiguredCatalogs;
   jobEditableStatuses: z.infer<typeof JobEditableStatusSchema>[];
   recommendationLocationMatchMode: 'EXACT' | 'CONTAINS_INSENSITIVE' | undefined;
@@ -147,12 +163,24 @@ export class RuntimeConfigurationError extends Error {
 }
 
 export function loadRootEnvironment(): void {
+  // A cloud process must use its injected environment, never a developer's .env.
+  if (process.env.NODE_ENV === 'production' || process.env.NODE_ENV === 'test') return;
   const rootEnvPath = fileURLToPath(new URL('../../../.env', import.meta.url));
   loadDotEnv({ path: rootEnvPath });
 }
 
 export function parseRuntimeConfig(source: Record<string, string | undefined> = process.env): RuntimeConfig {
   const parsed = RuntimeEnvironment.parse(source);
+  const appStage = parsed.APP_STAGE ?? (parsed.NODE_ENV === 'production' ? 'production' : 'local');
+  if (appStage !== 'local' && parsed.NODE_ENV !== 'production') {
+    throw new Error('Cloud stages require NODE_ENV=production. Use APP_STAGE=local for local tooling.');
+  }
+  if (appStage !== 'local' && (parsed.FIREBASE_AUTH_EMULATOR_HOST || parsed.FIREBASE_STORAGE_EMULATOR_HOST)) {
+    throw new Error('Firebase Emulators are development only local integrations.');
+  }
+  if (appStage !== 'local' && parsed.FIREBASE_PROJECT_ID?.startsWith('demo-')) {
+    throw new Error('Cloud stages cannot use a demo Firebase project.');
+  }
   if (parsed.FIREBASE_AUTH_EMULATOR_HOST && parsed.NODE_ENV !== 'development') {
     throw new Error('FIREBASE_AUTH_EMULATOR_HOST is development only.');
   }
@@ -184,12 +212,28 @@ export function parseRuntimeConfig(source: Record<string, string | undefined> = 
   if (parsed.NODE_ENV === 'production') {
     const missing: string[] = [];
     if (!parsed.DATABASE_URL) missing.push('DATABASE_URL');
-    if (!parsed.FIREBASE_STORAGE_BUCKET) missing.push('FIREBASE_STORAGE_BUCKET');
+    if (parsed.STORAGE_PROVIDER === 'firebase' && !parsed.FIREBASE_STORAGE_BUCKET) missing.push('FIREBASE_STORAGE_BUCKET');
+    if (parsed.STORAGE_PROVIDER === 'supabase') {
+      if (!parsed.SUPABASE_URL) missing.push('SUPABASE_URL');
+      if (!parsed.SUPABASE_STORAGE_KEY) missing.push('SUPABASE_STORAGE_KEY');
+      if (!parsed.SUPABASE_STORAGE_BUCKET) missing.push('SUPABASE_STORAGE_BUCKET');
+      if (parsed.SUPABASE_URL) {
+        const storageUrl = new URL(parsed.SUPABASE_URL);
+        if (storageUrl.protocol !== 'https:' || !/^[a-z0-9]+\.supabase\.co$/.test(storageUrl.hostname) ||
+            storageUrl.username || storageUrl.password || storageUrl.search || storageUrl.hash || storageUrl.pathname !== '/') {
+          throw new Error('SUPABASE_URL must be the HTTPS hosted project origin.');
+        }
+      }
+    }
     if (!parsed.CATALOGS_JSON) missing.push('CATALOGS_JSON');
     const hasFirebaseServiceAccount = Boolean(
       parsed.FIREBASE_PROJECT_ID && parsed.FIREBASE_CLIENT_EMAIL && parsed.FIREBASE_PRIVATE_KEY,
     );
-    if (!hasFirebaseServiceAccount && !parsed.GOOGLE_APPLICATION_CREDENTIALS) {
+    const hasAdc = parsed.FIREBASE_CREDENTIAL_MODE === 'adc' && Boolean(parsed.FIREBASE_PROJECT_ID);
+    const hasCredentials = parsed.FIREBASE_CREDENTIAL_MODE === 'service-account'
+      ? hasFirebaseServiceAccount
+      : hasAdc || Boolean(parsed.GOOGLE_APPLICATION_CREDENTIALS) || hasFirebaseServiceAccount;
+    if (!hasCredentials) {
       missing.push('Firebase Admin credentials');
     }
     if (!parsed.BREVO_API_KEY) missing.push('BREVO_API_KEY');
@@ -201,15 +245,26 @@ export function parseRuntimeConfig(source: Record<string, string | undefined> = 
     if (applicationConsentMode === 'REQUIRED' && applicationConsentTextVersion === undefined) {
       missing.push('APPLICATION_CONSENT_TEXT_VERSION');
     }
+    if (appStage === 'production' && applicationConsentTextVersion === 'DEVELOPMENT_UNAPPROVED') {
+      missing.push('Approved APPLICATION_CONSENT_TEXT_VERSION');
+    }
     if (missing.length > 0) throw new RuntimeConfigurationError(missing);
   }
 
   return {
     nodeEnv: parsed.NODE_ENV,
+    appStage,
+    firebaseCredentialMode: parsed.FIREBASE_CREDENTIAL_MODE,
+    schedulerEnabled: parsed.RUN_SCHEDULER,
+    databasePoolMax: parsed.DB_POOL_MAX,
     port: parsed.PORT,
     logLevel: parsed.LOG_LEVEL,
     corsOrigins: parsed.CORS_ORIGINS.split(',').map((origin) => origin.trim()).filter(Boolean),
     databaseUrl: parsed.DATABASE_URL,
+    storageProvider: parsed.STORAGE_PROVIDER,
+    supabaseUrl: parsed.SUPABASE_URL,
+    supabaseStorageKey: parsed.SUPABASE_STORAGE_KEY,
+    supabaseStorageBucket: parsed.SUPABASE_STORAGE_BUCKET,
     catalogs,
     jobEditableStatuses,
     recommendationLocationMatchMode: parsed.RECOMMENDATION_LOCATION_MATCH_MODE ??

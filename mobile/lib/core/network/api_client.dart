@@ -71,8 +71,9 @@ class ApiClient {
               baseUrl: baseUrl.trim().replaceFirst(RegExp(r'/+$'), '').isEmpty
                   ? ''
                   : '${baseUrl.trim().replaceFirst(RegExp(r'/+$'), '')}/',
-              connectTimeout: const Duration(seconds: 10),
-              receiveTimeout: const Duration(seconds: 15),
+              connectTimeout: const Duration(seconds: 15),
+              // Free hosting can take over 50 seconds to wake after inactivity.
+              receiveTimeout: const Duration(seconds: 90),
               responseType: ResponseType.json,
             ),
           );

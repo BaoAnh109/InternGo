@@ -15,6 +15,8 @@ import { createJobsRouter } from './jobs/router.js';
 import { createApplicationsRouter } from './applications/router.js';
 import { createFilesRouter } from './files/router.js';
 import { createFirebasePrivateObjectStore } from './files/firebase-object-store.js';
+import { createSupabasePrivateObjectStore } from './files/supabase-object-store.js';
+import { startBackgroundServices } from './worker/background.js';
 import { createInterviewsRouter } from './interviews/router.js';
 import { createChatRouter } from './chat/router.js';
 import { createChatSocketServer, disconnectUserSockets, userSocketRoom } from './chat/socket.js';
@@ -26,9 +28,14 @@ async function main(): Promise<void> {
   loadRootEnvironment();
   const config = parseRuntimeConfig();
   const logger = createLogger(config.logLevel);
-  const prisma = createPrismaClient(config.databaseUrl);
+  const prisma = createPrismaClient(config.databaseUrl, config.databasePoolMax);
+  if (config.schedulerEnabled && !prisma) throw new Error('DATABASE_URL is required when RUN_SCHEDULER=true.');
+  let background: ReturnType<typeof startBackgroundServices> | undefined;
+  const databaseReady = createDatabaseReadinessProbe(prisma ? () => prisma.$queryRaw`SELECT 1` : undefined);
   const firebase = createFirebaseAdminServices(config);
-  const objectStore = createFirebasePrivateObjectStore(config);
+  const objectStore = config.storageProvider === 'supabase'
+    ? await createSupabasePrivateObjectStore(config)
+    : createFirebasePrivateObjectStore(config);
   const apiRouter = Router();
   apiRouter.use(createAuthRouter({
     prisma,
@@ -119,9 +126,8 @@ async function main(): Promise<void> {
     trustProxyHops: config.trustProxyHops,
     logger,
     apiRouter,
-    readinessProbe: createDatabaseReadinessProbe(
-      prisma ? () => prisma.$queryRaw`SELECT 1` : undefined,
-    ),
+    readinessProbe: async () => await databaseReady() &&
+      (!config.schedulerEnabled || Boolean(background?.isHealthy())),
   });
   const server = createServer(app);
   socketServer = createChatSocketServer(server, {
@@ -129,20 +135,28 @@ async function main(): Promise<void> {
     identityVerifier: firebase,
     allowedOrigins: config.corsOrigins,
   });
+  if (config.schedulerEnabled && prisma) background = startBackgroundServices(prisma, config, logger);
   let isShuttingDown = false;
 
-  server.listen(config.port, () => {
+  server.listen(config.port, '0.0.0.0', () => {
     logger.info({ port: config.port, databaseConfigured: Boolean(config.databaseUrl) }, 'InternGo API started');
   });
 
   const shutdown = (signal: NodeJS.Signals): void => {
     if (isShuttingDown) return;
     isShuttingDown = true;
+    void background?.stop();
+    const shutdownDeadline = setTimeout(() => process.exit(1), 8_000);
+    shutdownDeadline.unref();
     logger.info({ signal }, 'InternGo API shutting down');
     const onServerClosed = (error?: Error): void => {
       if (error) logger.error({ err: error }, 'HTTP server shutdown failed');
-      void prisma?.$disconnect().finally(() => {
+      void Promise.resolve(background?.done).then(() => prisma?.$disconnect()).then(() => {
+        clearTimeout(shutdownDeadline);
         process.exitCode = error ? 1 : 0;
+      }).catch((shutdownError: unknown) => {
+        logger.error({ err: shutdownError }, 'Resource shutdown failed');
+        process.exitCode = 1;
       });
     };
     socketServer?.close(() => {

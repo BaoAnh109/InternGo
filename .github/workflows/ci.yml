@@ -1,4 +1,4 @@
-name: CI/CD Pipeline
+name: CI
 
 on:
   push:
@@ -7,11 +7,15 @@ on:
       - develop
       - 'UI/UX'
       - 'bao-ui'
+      - 'refactor/**'
   pull_request:
     branches:
       - main
       - develop
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -31,12 +35,9 @@ jobs:
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 24.x
+          node-version: '24.20.0'
           cache: 'npm'
           cache-dependency-path: backend/package-lock.json
-
-      - name: Initialize Environment Configuration
-        run: cp ../.env.example ../.env
 
       - name: Install Node Dependencies
         run: npm ci
@@ -49,6 +50,13 @@ jobs:
 
       - name: Run Backend Vitest Test Suite
         run: npm test
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build backend runtime image
+        run: docker build --target runtime -f backend/Dockerfile .
+        working-directory: .
 
   mobile-ci:
     name: Mobile CI (Flutter & Android)
@@ -70,6 +78,7 @@ jobs:
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
+          flutter-version: '3.47.7'
           channel: 'stable'
           cache: true
 
@@ -77,21 +86,41 @@ jobs:
         run: flutter doctor -v
 
       - name: Install Flutter Dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Run Flutter Static Analysis (flutter analyze)
         run: flutter analyze
 
       - name: Run Flutter Widget & Unit Tests (flutter test)
-        run: flutter test
+        run: flutter test --concurrency=2
 
-      - name: Build Android Debug APK
-        run: flutter build apk --debug
+      - name: Prepare development configuration for compilation
+        # This placeholder is only for the Google Services Gradle task. No
+        # API_BASE_URL or Firebase Dart options are supplied, so the compiled
+        # app stays on ConfigurationRequiredScreen and cannot access a project.
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          target = Path('android/app/src/development/google-services.json')
+          target.parent.mkdir(parents=True, exist_ok=True)
+          target.write_text(json.dumps({
+              'project_info': {
+                  'project_number': '123456789012',
+                  'project_id': 'interngo-ci-build',
+              },
+              'client': [{
+                  'client_info': {
+                      'mobilesdk_app_id': '1:123456789012:android:0123456789abcdef',
+                      'android_client_info': {
+                          'package_name': 'vn.interngo.interngo_mobile.dev',
+                      },
+                  },
+                  'api_key': [{'current_key': 'ci-build-placeholder'}],
+              }],
+              'configuration_version': '1',
+          }), encoding='utf-8')
+          PY
 
-      - name: Upload Debug APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: interngo-debug-apk
-          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
+      - name: Compile development Android APK
+        run: flutter build apk --debug --flavor development --target-platform android-arm64

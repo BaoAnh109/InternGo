@@ -27,7 +27,7 @@ export function createAdminApp(config: RuntimeConfig): App | undefined {
     }, 'interngo');
   }
 
-  if (config.firebaseProjectId && config.firebaseClientEmail && config.firebasePrivateKey) {
+  if (config.firebaseCredentialMode !== 'adc' && config.firebaseProjectId && config.firebaseClientEmail && config.firebasePrivateKey) {
     return initializeApp({
       credential: cert({
         projectId: config.firebaseProjectId,
@@ -39,7 +39,7 @@ export function createAdminApp(config: RuntimeConfig): App | undefined {
     }, 'interngo');
   }
 
-  if (config.googleApplicationCredentials) {
+  if (config.googleApplicationCredentials || config.firebaseCredentialMode === 'adc') {
     return initializeApp({
       credential: applicationDefault(),
       ...(config.firebaseProjectId ? { projectId: config.firebaseProjectId } : {}),

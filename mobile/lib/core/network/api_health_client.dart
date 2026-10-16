@@ -27,8 +27,8 @@ class ApiHealthClient {
   static Dio _createDio(String baseUrl) => Dio(
     BaseOptions(
       baseUrl: baseUrl.isEmpty ? '' : '$baseUrl/',
-      connectTimeout: const Duration(seconds: 5),
-      receiveTimeout: const Duration(seconds: 5),
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 90),
       responseType: ResponseType.json,
     ),
   );
