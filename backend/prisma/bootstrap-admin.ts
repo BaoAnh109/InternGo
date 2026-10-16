@@ -37,8 +37,8 @@ async function main(): Promise<void> {
 
   try {
     const result = await prisma.$transaction(async (transaction) => {
-      await transaction.$queryRaw<Array<{ locked: null }>>`
-        SELECT pg_advisory_xact_lock(1328076561, 2) AS locked
+      await transaction.$queryRaw<Array<{ locked: string }>>`
+        SELECT pg_advisory_xact_lock(1328076561, 2)::text AS locked
       `;
       const existing = await transaction.user.findFirst({
         where: { OR: [{ firebaseUid: input.firebaseUid }, { email: input.email }] },
@@ -117,7 +117,7 @@ async function main(): Promise<void> {
       }
 
       return { created: !existing, email: admin.email, role: admin.role };
-    }, { timeout: 15_000 });
+    }, { maxWait: 10_000, timeout: 15_000 });
 
     process.stdout.write(`${result.created ? 'Created' : 'Verified'} bootstrap Admin ${result.email} (${result.role}).\n`);
     if (input.grantCreateAdmin === 'true') {

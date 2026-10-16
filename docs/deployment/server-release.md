@@ -19,6 +19,7 @@ Triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1
 - Dashboard Supabase cảnh báo bảng public chưa bật RLS. Đã tắt và lưu **Enable Data API** trong Integrations → Data API; app dùng kết nối PostgreSQL trực tiếp và Storage API, không dùng PostgREST. Không bật lại Data API trước khi khóa grants/RLS cho bảng nghiệp vụ. Cấu hình này không thay thế việc giới hạn quyền runtime DB role.
 - Bucket `interngo-private` tồn tại; trong Bucket settings, **Public bucket** tắt, giới hạn 5 MB, MIME `application/pdf`, `image/jpeg`, `image/png`, không có Storage policy. Đây là kiểm chứng cấu hình dashboard; chưa thử upload/download bằng credential runtime.
 - Firebase Authentication ban đầu chưa khởi tạo (`CONFIGURATION_NOT_FOUND`). Đã khởi tạo và bật Email/Password trên project `interngo-c0ff3`; console xác nhận **Enabled**, vẫn ở gói Spark. Chưa nghiệm thu đăng ký/login bằng identity thật từ APK. Sau sự cố URL chứa password xuất hiện trong đầu ra kiểm tra giao diện, owner đã xác nhận đổi password/cập nhật Render; không lưu URL đó vào tài liệu/Git.
+- Admin đầu tiên đã được owner tạo identity trực tiếp trong Firebase Console rồi bootstrap vào PostgreSQL bằng script có xác minh UID/email. Đối chiếu cloud xác nhận role `ADMIN`, trạng thái `ACTIVE`, một audit `ADMIN_BOOTSTRAPPED`, không có capability được tự động cấp. Firebase ID token từ phiên custom-token tạm đã được API thật chấp nhận: `/api/v1/me` trả 200 và role `ADMIN`. Không đọc/đổi mật khẩu; chưa thao tác login bằng email/password trên APK.
 - Firebase Android config production trên máy có client cho `vn.interngo.interngo_mobile`, project `interngo-c0ff3`. File này và config client thực tế được Git ignore.
 - Không import các user/file demo trong `.local/migration`; dữ liệu local cũ được giữ nguyên.
 - APK production release đã cài trên AVD `Pixel_8` / Android API 35, `emulator-5554`. Luồng xem việc làm công khai tải được từ HTTPS server và hiển thị 0 việc làm, khớp database cloud hiện tại. Đây là kiểm chứng một máy ảo, chưa phải hai thiết bị khác mạng.
@@ -32,6 +33,8 @@ Triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1
 5. Runtime dùng `NODE_ENV=production`, `APP_STAGE=development`, `RUN_SCHEDULER=true`, `DB_POOL_MAX=3`, `STORAGE_PROVIDER=supabase`. APP_STAGE chỉ phân biệt shared development, không làm process bật mailer log OTP. Mọi setting policy trong manifest là config development/demo của hệ thống, không phải phê duyệt chính sách production công khai.
 6. Deploy commit đã kiểm tra; xác minh `/api/health` và `/api/v1/health/ready`. Readiness gồm PostgreSQL và background runner khi bật. Health process 200 không chứng minh credentials auth/storage/email đúng.
 7. Từ máy client chạy `node scripts/verify-cloud.mjs https://interngo-development.onrender.com/api`, rồi nghiệm thu auth, upload/private download, apply/snapshot, chat hai máy khác mạng và restart. Script chỉ đọc dữ liệu, không seed, không tạo/xóa user. Có thể truyền `FIREBASE_ID_TOKEN` qua environment để kiểm tra `/me`; token không được in.
+
+Bootstrap Admin dùng cấu hình operator riêng, xác nhận đúng Firebase project và database cloud, không tải cấu hình emulator vào quá trình cấp tài khoản thật. Script cast kết quả khóa PostgreSQL sang `text` để Prisma pg đọc được kiểu trả về; cho phép tối đa 10 giây để lấy kết nối trước transaction. Khóa transaction và giới hạn chỉ tạo Admin đầu tiên vẫn được giữ nguyên. Cấu hình kết nối tạm đã được xóa sau bootstrap; không lưu service account, DSN hoặc token vào bằng chứng/Git.
 
 Nếu Supabase project pause, resume từ dashboard. Khi Render ngủ, scheduler/FCM cũng dừng; khi thức runner chạy lại theo dữ liệu đến hạn, giữ lease/retry/transaction hiện có. Không ping giả để tuyên bố có uptime 24/7. Không lưu file lâu dài trên Render filesystem.
 
@@ -87,7 +90,7 @@ Config `config/mobile.production.json` được tạo từ Firebase Android opti
 - Source thay đổi đã push lên `refactor/production-server`; Render chạy đúng source refactor, không merge main. CI definition đã commit nhưng chưa đọc được kết quả GitHub Actions qua API unauthenticated (HTTP 404), không tuyên bố GitHub CI pass.
 - Backend runtime trên Render giữ SHA `13cff99`; các sửa timeout/manifest mobile và tài liệu sau đó không đổi backend image, không cần redeploy server.
 - Bằng chứng cục bộ được Git ignore trong `.local/verification/`: `render-live-13cff99.png`, `firebase-email-password-enabled.png`, `android-release-cloud.png`, `cloud-acceptance.json`. Không lưu credential hoặc token trong các kết quả này.
-- Nghiệm thu cloud còn lại: identity thật, email OTP/reset, upload/download file private, chat/apply và hai thiết bị khác mạng; chưa tuyên bố các luồng này pass.
+- Nghiệm thu cloud còn lại: đăng ký/login bằng email/password trên APK, email OTP/reset, upload/download file private, chat/apply và hai thiết bị khác mạng; chưa tuyên bố các luồng này pass. Xác minh Firebase identity và bearer token tới `/me` đã pass cho Admin đầu tiên.
 
 ### Các gate còn lại
 
