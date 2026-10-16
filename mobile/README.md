@@ -1,17 +1,36 @@
-# interngo_mobile
+# InternGo — Flutter Android
 
-A new Flutter project.
+Android client kết nối backend HTTPS dùng chung. Hướng dẫn thiết lập SDK, Firebase, khóa ký, tài khoản và xử lý lỗi nằm trong [README chính](../README.md).
 
-## Getting Started
+## Chạy app
 
-This project is a starting point for a Flutter application.
+Từ thư mục gốc repository, sau khi đã chuẩn bị cấu hình production và khởi động thiết bị:
 
-A few resources to get you started if this is your first Flutter project:
+```powershell
+.\scripts\build-release.ps1 -CheckOnly
+flutter devices
+.\scripts\run-android.ps1 -DeviceId SERIAL
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Thay `SERIAL` bằng device ID. Script chạy flavor `production` ở chế độ release, đọc `config/mobile.production.json` và dùng khóa ký riêng. Máy chạy app không cần khởi động backend, PostgreSQL hoặc Firebase Emulator.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Build và kiểm tra
+
+Build từ thư mục gốc repo:
+
+```powershell
+.\scripts\build-release.ps1
+.\scripts\build-release.ps1 -Format appbundle
+```
+
+APK nằm tại `mobile/build/app/outputs/flutter-apk/`. Cấu hình thật và khóa ký được Git ignore; clone repo chưa đủ để build production.
+
+Kiểm tra mã nguồn từ thư mục `mobile`:
+
+```powershell
+flutter pub get --enforce-lockfile
+flutter analyze
+flutter test --concurrency=2
+```
+
+Lệnh `flutter run` không có Dart defines sẽ thiếu cấu hình kết nối thật. Bản APK development được CI compile chỉ phục vụ kiểm tra build, không dùng thay bản production đã cấu hình và ký.

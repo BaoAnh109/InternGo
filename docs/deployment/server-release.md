@@ -2,9 +2,15 @@
 
 ## Yêu cầu hiện hành
 
+Sau khi merge PR #3, owner chọn `main` làm nhánh phát hành production. Render service đã đổi source sang `main`; manifest `deployment/render-free.yaml` cũng theo `main`. Auto-deploy giữ tắt, phát hành bằng Manual Deploy sau khi kiểm tra CI. Tên service và URL hiện hữu được giữ để không đổi endpoint trong APK.
+
+Deploy `dep-db95ef2jnfac73al2q7g` từ commit main `7f749d690a9c4d59617f317baf9ae5307bced6b5` đã **Live / Deploy succeeded**, thời gian deploy 1m15s. CI của commit main đã pass cả Backend và Mobile. Script verify cloud sau deploy xác nhận bốn endpoint health/readiness/catalogs/jobs thành công; không có token người dùng trong lượt kiểm tra này. Các bullet bên dưới giữ lại lịch sử triển khai refactor trước khi chuyển main.
+
+`NODE_ENV=production` vẫn được giữ. `APP_STAGE=development` và consent version `DEVELOPMENT_UNAPPROVED` là trạng thái policy nghiệp vụ còn chờ duyệt, độc lập với tên nhánh phát hành. Không đổi stage hoặc đặt tên consent giả để vượt kiểm tra production. Khi policy đã được chốt, cập nhật environment theo `docs/open-items.md` và nghiệm thu lại.
+
 Owner đã đổi lựa chọn về **miễn phí, cho phép server ngủ** trong lượt implementation. Yêu cầu 24/7 trước đó được thay thế; mục tiêu còn lại là backend thật dùng chung, mobile release trỏ HTTPS, không Auth Emulator, không startup seed demo.
 
-Triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1b`. Giữ nguyên UI/UX và public Job browsing đã merge trên main. Chọn Render Free + Supabase Free PostgreSQL/private Storage + Firebase Spark Auth/FCM thật; không tạo worker trả phí hoặc bật Firebase Blaze.
+Lịch sử: bản refactor ban đầu triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1b`, sau đó merge vào `main` qua PR #3. Giữ nguyên UI/UX và public Job browsing đã merge trên main. Chọn Render Free + Supabase Free PostgreSQL/private Storage + Firebase Spark Auth/FCM thật; không tạo worker trả phí hoặc bật Firebase Blaze.
 
 ## Hiện trạng đã quan sát
 
@@ -26,7 +32,7 @@ Triển khai trên nhánh `refactor/production-server`, dựa trên main `d34dc1
 
 ## Đưa dịch vụ lên chạy
 
-1. Dùng service Render Free hiện có; kiểm tra source branch là `refactor/production-server`, Dockerfile `backend/Dockerfile`, build context repo root. Manifest ở `deployment/render-free.yaml`. Một API instance phục vụ nhiều điện thoại; không thêm cross-instance adapter hoặc Redis.
+1. Dùng service Render Free hiện có; kiểm tra source branch là `main`, Dockerfile `backend/Dockerfile`, build context repo root. Manifest ở `deployment/render-free.yaml`. Một API instance phục vụ nhiều điện thoại; không thêm cross-instance adapter hoặc Redis.
 2. Điền credentials trực tiếp vào Render Environment/Secret Files; không paste vào Git hoặc chat. Cần DB DSN có TLS, Supabase server storage key, Brevo key/sender và OTP HMAC secret ngẫu nhiên tối thiểu 32 ký tự. Firebase service account JSON đặt trong Secret Files với `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-admin.json`; project phải khớp Firebase client thật.
 3. Supabase bucket `interngo-private` phải tồn tại và là private. Runtime từ chối public bucket. Tắt Data API nếu không dùng hoặc khóa grants/RLS của bảng nghiệp vụ để client không bypass quyền backend. Runtime DB role chỉ có quyền cần thiết; dùng role migration riêng cho DDL. Không đưa service role/storage key vào mobile.
 4. Kiểm tra schema target và backup trước migration. Cloud hiện đã có cả hai migrations trong nhánh, không chạy lại SQL foundation hoặc reset database. Với migrations mới, dùng `prisma migrate deploy` qua admin image/job có credential riêng hoặc máy operator đã cấu hình cloud DSN; Render Free không có paid pre-deploy/shell. Không migrate trong startup/build. Không chạy seed. Admin đầu tiên được tạo qua `db:bootstrap-admin` với identity thật và xác nhận target, không mật khẩu demo.
