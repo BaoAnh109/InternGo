@@ -495,7 +495,7 @@ export function createInterviewsRouter(options: {
       const result = await transaction.interview.findUnique({ where: { id: interviewId }, include: InterviewInclude });
       if (!result) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Interview was not found.');
       return result;
-    });
+    }, { timeout: 15_000 });
 
     response.json({ success: true, data: mapInterview(updated, now), requestId: response.getHeader('X-Request-Id') });
   });

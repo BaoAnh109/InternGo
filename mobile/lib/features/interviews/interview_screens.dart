@@ -248,6 +248,7 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
   Map<String, dynamic>? _evaluation;
   List<Map<String, dynamic>> _notes = const [];
   bool _loading = true;
+  bool _actionInProgress = false;
   String? _error;
 
   @override
@@ -310,6 +311,8 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
   }
 
   Future<void> _action(Future<Object?> Function(String token) action) async {
+    if (_actionInProgress) return;
+    setState(() => _actionInProgress = true);
     try {
       await action(await _token());
       await _load();
@@ -317,6 +320,8 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(_message(error))));
+    } finally {
+      if (mounted) setState(() => _actionInProgress = false);
     }
   }
 
@@ -536,9 +541,19 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
                 const SizedBox(height: 8),
                 if (candidate && status == 'PENDING_CONFIRMATION')
                   FilledButton.icon(
-                    onPressed: _confirm,
-                    icon: const Icon(Icons.check_circle_outline),
-                    label: const Text('Xác nhận tham gia'),
+                    onPressed: _actionInProgress ? null : _confirm,
+                    icon: _actionInProgress
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.check_circle_outline),
+                    label: Text(
+                      _actionInProgress
+                          ? 'Đang xác nhận...'
+                          : 'Xác nhận tham gia',
+                    ),
                   ),
                 if (candidate && status == 'CONFIRMED')
                   OutlinedButton.icon(

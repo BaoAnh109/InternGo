@@ -217,6 +217,7 @@ describe('Interview API', () => {
 
     expect(response.status).toBe(200);
     expect(response.body.data.status).toBe('CONFIRMED');
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 15_000 });
     expect(transaction.interview.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ id: interviewId, status: 'PENDING_CONFIRMATION' }),
       data: expect.objectContaining({ status: 'CONFIRMED' }),
