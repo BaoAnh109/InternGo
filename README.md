@@ -359,7 +359,9 @@ Khi làm tính năng hoặc sửa tài liệu, tạo nhánh từ `main` đã c�
 | API trả 401 | Đăng nhập lại bằng tài khoản Firebase thật đúng môi trường; token hết hạn, token giả và tài khoản emulator sẽ không được chấp nhận. |
 | API trả 403 | Kiểm tra role, trạng thái tài khoản và capability; đổi giao diện phía client không cấp thêm quyền server. |
 | Không nhận email OTP | Operator kiểm tra Brevo HTTP API key, sender đã xác minh, quota và log gửi; người dùng kiểm tra spam. |
-| Readiness 503 / PostgreSQL TLS lỗi | Operator kiểm tra DB password/URL, pooler, project pause và CA đi kèm backend. Giữ TLS verification, không tắt kiểm tra chứng chỉ để bỏ qua lỗi. |
+| Nhập đúng mật khẩu nhưng app báo invalid | Bộ gõ tiếng Việt (Unikey/EVKey) biến đổi ký tự khi gõ hoa/số/ký tự đặc biệt. Chuyển Unikey sang tiếng Anh [E] (Ctrl+Shift hoặc Alt+Z) rồi nhập lại. |
+| Mở app hiện Đăng ký thay vì Đăng nhập | Nhấn vào liên kết "Đã có tài khoản? Đăng nhập" ở dưới đáy màn hình để chuyển sang đăng nhập. |
+| Cổng mạng (Port 4000, 9099, 5432) bị chiếm dụng | Chạy `.\TAT_DU_AN.bat` để tự động giải phóng tất cả các cổng bị kẹt. |
 
 <a id="tai-lieu"></a>
 
@@ -377,6 +379,8 @@ HUIT_InterGo/
 └── .github/workflows/    # CI
 ```
 
+- [Báo cáo phân công công việc chi tiết (4 thành viên)](PHAN_CHIA_CONG_VIEC.md)
+- [Báo cáo đặc tả các luồng nghiệp vụ hoàn chỉnh (có sơ đồ & hình ảnh)](docs/BAO_CAO_LUONG_NGHIEP_VU.md)
 - [Server release và hướng dẫn lấy credentials](docs/deployment/server-release.md)
 - [Kế hoạch refactor backend từ main](docs/deployment/2026-10-15-main-shared-backend-refactor-plan.md)
 - [Kiến trúc hệ thống](docs/architecture/system-architecture.md), [kiến trúc mobile](docs/architecture/mobile-architecture.md)
@@ -384,6 +388,10 @@ HUIT_InterGo/
 - [Business rules](docs/business/business-rules.md), [state machines](docs/business/state-machines.md), [phân quyền](docs/business/authorization-matrix.md)
 - [Schema](docs/database/schema.md), [ERD](docs/database/erd.md)
 - [Kế hoạch kiểm thử](docs/testing/test-plan.md), [policy còn mở](docs/open-items.md)
-- [Phân chia công việc](PHAN_CHIA_CONG_VIEC.md)
+- [Danh sách tài khoản Demo & Quy trình Seed](docs/demo-accounts.md)
 
 Các tài liệu local/emulator, Neon và demo accounts trước đợt refactor là tham khảo lịch sử. Hướng dẫn chạy mặc định hiện hành nằm trong README này và runbook server; không lấy mật khẩu demo hoặc script seed cũ để cấu hình cloud thật.
+
+---
+*Dự án Đồ án Chuyên ngành / Tốt nghiệp - Khoa Công nghệ Thông tin - Trường Đại học Công Thương TP.HCM (HUIT).*
+
