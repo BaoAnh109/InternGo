@@ -88,12 +88,15 @@ export function createApp(options: AppOptions = {}): Express {
   });
 
   const reportError: ErrorRequestHandler = (error: unknown, _request: Request, response: Response, next: NextFunction) => {
-    if (process.env.NODE_ENV === 'development' && !(error instanceof HttpError) && !(error instanceof ZodError)) {
+    if (!(error instanceof HttpError) && !(error instanceof ZodError)) {
+      const errorCode = typeof error === 'object' && error !== null && 'code' in error
+        ? String(error.code)
+        : undefined;
       logger.error({
         requestId: getRequestId(response),
         errorName: error instanceof Error ? error.name : 'UnknownError',
-        errorMessage: error instanceof Error ? error.message : 'A non-Error value was thrown.',
-      }, 'Unhandled API error (development)');
+        ...(errorCode ? { errorCode } : {}),
+      }, 'Unhandled API error');
     }
     errorHandler(error, _request, response, next);
   };

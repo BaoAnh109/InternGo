@@ -192,6 +192,17 @@ async function lockChatResources(
     throw new HttpError(403, sender?.status === 'LOCKED' ? 'ACCOUNT_LOCKED' : 'ACCOUNT_DISABLED', 'The account is not active.');
   }
   await transaction.$queryRaw`SELECT id FROM jobs WHERE id = ${conversation.jobId}::uuid FOR SHARE`;
+  return refreshConversationUnderLocks(transaction, conversation, {
+    id: senderUserId,
+    role: sender.role,
+  });
+}
+
+async function refreshConversationUnderLocks(
+  transaction: Prisma.TransactionClient,
+  conversation: ConversationWithAccess,
+  sender: ChatActor,
+): Promise<ConversationWithAccess> {
   await transaction.$queryRaw`
     SELECT id FROM recruiter_companies WHERE company_id = ${conversation.job.companyId}::uuid AND ended_at IS NULL FOR SHARE
   `;
@@ -200,8 +211,7 @@ async function lockChatResources(
     include: ConversationInclude,
   });
   if (!current) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The conversation was not found.');
-  const user = { id: senderUserId, role: sender.role } as NonNullable<Request['authenticatedUser']>;
-  if (!canReadConversation(current, user)) {
+  if (!canReadConversation(current, sender)) {
     throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The conversation was not found.');
   }
   return current;
@@ -439,10 +449,13 @@ export function createChatRouter(options: ChatRouterOptions): Router {
         });
       }
       if (!conversation) throw new HttpError(500, 'INTERNAL_ERROR', 'The conversation could not be created.');
-      const locked = await lockChatResources(transaction, conversation, candidateUserId);
+      const locked = await refreshConversationUnderLocks(transaction, conversation, {
+        id: candidateUserId,
+        role: candidate.role,
+      });
       const messageResult = await persistMessage(transaction, locked, candidateUserId, input.text, idempotencyKey, now);
       return { conversation: locked, result: messageResult };
-    });
+    }, { timeout: 15_000 });
     await publish(options, result.conversation.id, result.result);
     response.status(201).json({ success: true, data: mapMessage(result.result.message), requestId: requestId(response) });
   });
@@ -494,7 +507,7 @@ export function createChatRouter(options: ChatRouterOptions): Router {
       const current = await lockChatResources(transaction, initial, senderUserId);
       const messageResult = await persistMessage(transaction, current, senderUserId, input.text, idempotencyKey, now);
       return { conversation: current, result: messageResult };
-    });
+    }, { timeout: 15_000 });
     await publish(options, result.conversation.id, result.result);
     response.status(201).json({ success: true, data: mapMessage(result.result.message), requestId: requestId(response) });
   });
