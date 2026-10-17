@@ -61,8 +61,8 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
       setState(() {
         _profile = profile;
         _job = {
-          'title': job.title,
-          'companyName': job.companyName,
+          'title': job.displayTitle,
+          'companyName': job.displayCompanyName,
           'deadline': job.applicationDeadline,
         };
         if (hasCv) _documentSource = 'PRIMARY_CV';
@@ -366,11 +366,20 @@ class _ApplicationDetailScreenState
         _application = application;
         _snapshot = results[0] as Map<String, dynamic>;
         _job = {
-          'title': application['jobTitle'] as String? ?? 'Tin tuyển dụng',
-          'companyName': application['companyName'] as String? ?? '',
+          'title': stripBracketedMetadata(
+            application['jobTitle'] as String? ?? 'Tin tuyển dụng',
+            fallback: 'Tin tuyển dụng',
+          ),
+          'companyName': stripBracketedMetadata(
+            application['companyName'] as String? ?? '',
+            fallback: 'Doanh nghiệp',
+          ),
         };
         if (job != null) {
-          _job = {'title': job.title, 'companyName': job.companyName};
+          _job = {
+            'title': job.displayTitle,
+            'companyName': job.displayCompanyName,
+          };
         }
         _error = null;
         _loading = false;

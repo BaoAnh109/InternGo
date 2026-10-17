@@ -95,7 +95,9 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
 
   Future<void> _refresh() async {
     final request = _load();
-    setState(() => _page = request);
+    setState(() {
+      _page = request;
+    });
     try {
       await request;
     } catch (_) {
@@ -158,51 +160,11 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   }
 
   Future<void> _chooseLocation() async {
-    final controller = TextEditingController(text: _location ?? '');
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          MediaQuery.viewInsetsOf(context).bottom + 24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Chọn địa điểm',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) =>
-                  Navigator.pop(context, controller.text.trim()),
-              decoration: const InputDecoration(
-                hintText: 'Nhập tỉnh/thành phố',
-                prefixIcon: Icon(Icons.location_on_outlined),
-              ),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, controller.text.trim()),
-              child: const Text('Áp dụng địa điểm'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, ''),
-              child: const Text('Không giới hạn địa điểm'),
-            ),
-          ],
-        ),
-      ),
+      builder: (_) => _LocationPickerSheet(initialLocation: _location ?? ''),
     );
-    controller.dispose();
     if (selected == null || !mounted) return;
     setState(() {
       _location = selected.isEmpty ? null : selected;
@@ -432,6 +394,80 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   }
 }
 
+class _LocationPickerSheet extends StatefulWidget {
+  const _LocationPickerSheet({required this.initialLocation});
+
+  final String initialLocation;
+
+  @override
+  State<_LocationPickerSheet> createState() => _LocationPickerSheetState();
+}
+
+class _LocationPickerSheetState extends State<_LocationPickerSheet> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialLocation);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit(String location) {
+    Navigator.of(context).pop(location.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedPadding(
+    duration: const Duration(milliseconds: 180),
+    curve: Curves.easeOut,
+    padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+    child: SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Chọn địa điểm',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _controller,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                onSubmitted: _submit,
+                decoration: const InputDecoration(
+                  hintText: 'Nhập tỉnh/thành phố',
+                  prefixIcon: Icon(Icons.location_on_outlined),
+                ),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => _submit(_controller.text),
+                child: const Text('Áp dụng địa điểm'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(''),
+                child: const Text('Không giới hạn địa điểm'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class CandidateJobDetailScreen extends ConsumerStatefulWidget {
   const CandidateJobDetailScreen({
     required this.jobId,
@@ -648,9 +684,9 @@ class _JobDetailHero extends StatelessWidget {
                 border: Border.all(color: Colors.white24),
               ),
               child: Text(
-                job.companyName.isEmpty
+                job.displayCompanyName.isEmpty
                     ? 'I'
-                    : job.companyName[0].toUpperCase(),
+                    : job.displayCompanyName[0].toUpperCase(),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 20,
@@ -661,7 +697,7 @@ class _JobDetailHero extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                job.companyName,
+                job.displayCompanyName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium
@@ -672,7 +708,7 @@ class _JobDetailHero extends StatelessWidget {
         ),
         const SizedBox(height: 22),
         Text(
-          job.title,
+          job.displayTitle,
           style: Theme.of(context).textTheme.headlineMedium
               ?.copyWith(color: Colors.white, fontSize: 24),
         ),
@@ -850,7 +886,7 @@ class _JobCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    job.companyName,
+                    job.displayCompanyName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.labelLarge
@@ -864,7 +900,10 @@ class _JobCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Text(job.title, style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              job.displayTitle,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 12,

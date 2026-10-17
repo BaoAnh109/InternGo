@@ -33,6 +33,12 @@ class JobCardModel {
   final List<String> skills;
   final List<String> matchReasons;
 
+  String get displayTitle =>
+      stripBracketedMetadata(title, fallback: 'Vị trí đang tuyển');
+
+  String get displayCompanyName =>
+      stripBracketedMetadata(companyName, fallback: 'Doanh nghiệp');
+
   factory JobCardModel.fromJson(Map<String, dynamic> json) {
     final company = json['company'];
     final skills = json['skills'];
@@ -85,13 +91,33 @@ class JobCardModel {
     if (salaryMinimum == null && salaryMaximum == null) return 'Thỏa thuận';
     final lower = salaryMinimum == null ? null : _formatMoney(salaryMinimum!);
     final upper = salaryMaximum == null ? null : _formatMoney(salaryMaximum!);
-    if (lower != null && upper != null) return '$lower – $upper';
-    return lower ?? upper ?? 'Thỏa thuận';
+    if (lower != null && upper != null) return '$lower – $upper đồng';
+    return '${lower ?? upper} đồng';
   }
 
-  static String _formatMoney(double value) => value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toStringAsFixed(1);
+  static String _formatMoney(double value) {
+    final absolute = value.abs();
+    final formatted = absolute == absolute.roundToDouble()
+        ? absolute.toStringAsFixed(0)
+        : absolute.toStringAsFixed(1);
+    final parts = formatted.split('.');
+    final groupedInteger = parts.first.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => '.',
+    );
+    final sign = value.isNegative ? '-' : '';
+    return parts.length == 1
+        ? '$sign$groupedInteger'
+        : '$sign$groupedInteger,${parts[1]}';
+  }
+}
+
+String stripBracketedMetadata(String value, {String fallback = ''}) {
+  final cleaned = value
+      .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return cleaned.isEmpty ? fallback : cleaned;
 }
 
 class JobPageModel {
