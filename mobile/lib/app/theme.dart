@@ -42,50 +42,68 @@ abstract final class InternGoTheme {
     fontFamily: 'BeVietnamPro',
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 32,
         height: 1.25,
         fontWeight: FontWeight.w700,
         color: navy,
       ),
       headlineMedium: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 24,
         height: 1.33,
         fontWeight: FontWeight.w700,
         color: navy,
       ),
       titleLarge: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 20,
         height: 1.4,
         fontWeight: FontWeight.w700,
         color: text,
       ),
       titleMedium: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 16,
         height: 1.5,
         fontWeight: FontWeight.w600,
         color: text,
       ),
       titleSmall: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 14,
         height: 1.43,
         fontWeight: FontWeight.w600,
         color: text,
       ),
       bodyLarge: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 16,
         height: 1.5,
         fontWeight: FontWeight.w600,
         color: text,
       ),
-      bodyMedium: TextStyle(fontSize: 15, height: 1.47, color: secondaryText),
-      bodySmall: TextStyle(fontSize: 13, height: 1.38, color: secondaryText),
+      bodyMedium: TextStyle(
+        fontFamily: 'BeVietnamPro',
+        fontSize: 15,
+        height: 1.47,
+        color: secondaryText,
+      ),
+      bodySmall: TextStyle(
+        fontFamily: 'BeVietnamPro',
+        fontSize: 13,
+        height: 1.38,
+        color: secondaryText,
+      ),
       labelLarge: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 14,
         height: 1.43,
         fontWeight: FontWeight.w600,
         color: text,
       ),
       labelMedium: TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 12,
         height: 1.33,
         fontWeight: FontWeight.w600,
@@ -112,8 +130,14 @@ abstract final class InternGoTheme {
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      labelStyle: const TextStyle(color: secondaryText),
-      hintStyle: const TextStyle(color: Color(0xFF98A2B3)),
+      labelStyle: const TextStyle(
+        fontFamily: 'BeVietnamPro',
+        color: secondaryText,
+      ),
+      hintStyle: const TextStyle(
+        fontFamily: 'BeVietnamPro',
+        color: Color(0xFF98A2B3),
+      ),
       prefixIconColor: secondaryText,
       suffixIconColor: secondaryText,
       border: OutlineInputBorder(
@@ -145,7 +169,11 @@ abstract final class InternGoTheme {
       style: FilledButton.styleFrom(
         minimumSize: const Size(48, 52),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+          fontFamily: 'BeVietnamPro',
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
@@ -155,7 +183,11 @@ abstract final class InternGoTheme {
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
         foregroundColor: primary,
         side: const BorderSide(color: Color(0xFFB2CCFF)),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+          fontFamily: 'BeVietnamPro',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
@@ -163,7 +195,11 @@ abstract final class InternGoTheme {
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         foregroundColor: primary,
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+          fontFamily: 'BeVietnamPro',
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     ),
@@ -191,6 +227,7 @@ abstract final class InternGoTheme {
       disabledColor: softSurface,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       labelStyle: const TextStyle(
+        fontFamily: 'BeVietnamPro',
         fontSize: 13,
         fontWeight: FontWeight.w500,
         color: secondaryText,
@@ -215,7 +252,11 @@ abstract final class InternGoTheme {
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
         textStyle: const WidgetStatePropertyAll(
-          TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          TextStyle(
+            fontFamily: 'BeVietnamPro',
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     ),

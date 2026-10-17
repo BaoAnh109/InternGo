@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_providers.dart';
 import 'report_models.dart';
@@ -749,12 +750,25 @@ class _AdminCaseConversationScreenState
         }
         return Column(
           children: [
-            MaterialBanner(
-              content: const Text(
-                'Chế độ chỉ xem. Truy cập yêu cầu quyền CAN_READ_CASE_CHAT và đã được ghi vào nhật ký kiểm toán.',
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              color: InternGoTheme.primarySurface,
+              child: const Row(
+                children: [
+                  Icon(Icons.lock_outline, size: 20, color: InternGoTheme.primary),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Chế độ chỉ xem. Truy cập yêu cầu quyền CAN_READ_CASE_CHAT và đã được ghi vào nhật ký kiểm toán.',
+                      style: TextStyle(
+                        fontFamily: 'BeVietnamPro',
+                        fontSize: 13,
+                        color: InternGoTheme.navy,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              leading: const Icon(Icons.lock_outline),
-              actions: const [],
             ),
             Expanded(
               child: ListView.separated(

@@ -22,6 +22,7 @@ import 'package:interngo_mobile/features/applications/application_providers.dart
 import 'package:interngo_mobile/features/applications/application_screens.dart';
 import 'package:interngo_mobile/features/auth/auth_models.dart';
 import 'package:interngo_mobile/features/auth/auth_providers.dart';
+import 'package:interngo_mobile/features/auth/auth_repository.dart';
 import 'package:interngo_mobile/features/auth/auth_screens.dart';
 import 'package:interngo_mobile/features/chat/chat_models.dart';
 import 'package:interngo_mobile/features/chat/chat_providers.dart';
@@ -64,6 +65,24 @@ class _FakeFirebaseUser extends Fake implements firebase.User {
   Future<String?> getIdToken([bool forceRefresh = false]) async => 'fake-token';
 }
 
+class _MockAuthGateway extends Fake implements AuthGateway {
+  @override
+  firebase.User? get currentUser => null;
+
+  @override
+  Stream<firebase.User?> get authStateChanges => const Stream.empty();
+
+  @override
+  Future<AccountSession> loadCurrentAccount(firebase.User user) async => AccountSession(
+    id: 'cand-1',
+    email: 'sinhvien.an@interngo.vn',
+    displayName: 'Nguyễn Văn An',
+    role: UserRole.candidate,
+    status: AccountStatus.active,
+    permissions: const {},
+  );
+}
+
 Future<void> loadCustomFonts() async {
   final fontFiles = {
     'BeVietnamPro-Regular.ttf': FontWeight.w400,
@@ -71,12 +90,15 @@ Future<void> loadCustomFonts() async {
     'BeVietnamPro-SemiBold.ttf': FontWeight.w600,
     'BeVietnamPro-Bold.ttf': FontWeight.w700,
   };
-  final beVietnamLoader = FontLoader('BeVietnamPro');
-  for (final file in fontFiles.keys) {
-    final bytes = await File('assets/fonts/$file').readAsBytes();
-    beVietnamLoader.addFont(Future.value(ByteData.sublistView(bytes)));
+
+  for (final family in ['BeVietnamPro', 'Roboto', 'sans-serif', 'Ahem']) {
+    final loader = FontLoader(family);
+    for (final file in fontFiles.keys) {
+      final bytes = await File('assets/fonts/$file').readAsBytes();
+      loader.addFont(Future.value(ByteData.sublistView(bytes)));
+    }
+    await loader.load();
   }
-  await beVietnamLoader.load();
 
   final iconFile = File('E:/Program/Flutter/flutter/bin/cache/artifacts/material_fonts/materialicons-regular.otf');
   if (iconFile.existsSync()) {
@@ -232,17 +254,16 @@ class _MockJobsRepo extends Fake implements JobsRepository {
 
 class _MockProfileRepo extends Fake implements ProfileRepository {
   @override
-  Future<Map<String, dynamic>> getProfile({required String token}) async => {
+  Future<Map<String, dynamic>> profile({required String token}) async => {
     'fullName': 'Nguyễn Văn An',
     'email': 'sinhvien.an@interngo.vn',
     'phone': '0912345678',
     'introduction': 'Sinh viên năm 4 khoa Công nghệ Thông tin, đam mê phát triển ứng dụng di động Flutter và hệ thống backend Node.js.',
-    'location': 'TP. Hồ Chí Minh',
-    'industry': 'IT',
-    'educationLevel': 'UNIVERSITY',
-    'jobType': 'INTERNSHIP',
-    'hasCv': true,
-    'cvFileName': 'NguyenVanAn_CV_Flutter_2026.pdf',
+    'desiredLocation': 'TP. Hồ Chí Minh',
+    'desiredIndustryKey': 'IT',
+    'desiredEducationKey': 'UNIVERSITY',
+    'desiredJobTypeKey': 'INTERNSHIP',
+    'primaryCv': {'id': 'cv-1', 'fileName': 'NguyenVanAn_CV_Flutter_2026.pdf'},
     'hasAvatar': false,
     'educations': [
       {
@@ -265,14 +286,14 @@ class _MockProfileRepo extends Fake implements ProfileRepository {
       }
     ],
     'skills': [
-      {'name': 'Flutter'},
-      {'name': 'Dart'},
-      {'name': 'TypeScript'},
-      {'name': 'Git'},
+      {'id': 'sk-1', 'name': 'Flutter'},
+      {'id': 'sk-2', 'name': 'Dart'},
+      {'id': 'sk-3', 'name': 'TypeScript'},
+      {'id': 'sk-4', 'name': 'Git'},
     ],
     'links': [
-      {'label': 'GitHub', 'url': 'https://github.com/nguyenvanan'},
-      {'label': 'Portfolio', 'url': 'https://an-portfolio.dev'},
+      {'id': 'lk-1', 'label': 'GitHub', 'url': 'https://github.com/nguyenvanan'},
+      {'id': 'lk-2', 'label': 'Portfolio', 'url': 'https://an-portfolio.dev'},
     ],
   };
 
@@ -284,12 +305,12 @@ class _MockProfileRepo extends Fake implements ProfileRepository {
   };
 
   @override
-  Future<List<Map<String, dynamic>>> availableSkills({required String token}) async => [
-    {'name': 'Flutter'},
-    {'name': 'Dart'},
-    {'name': 'TypeScript'},
-    {'name': 'Node.js'},
-    {'name': 'PostgreSQL'},
+  Future<List<Map<String, dynamic>>> skills({required String token}) async => [
+    {'id': 'sk-1', 'name': 'Flutter'},
+    {'id': 'sk-2', 'name': 'Dart'},
+    {'id': 'sk-3', 'name': 'TypeScript'},
+    {'id': 'sk-4', 'name': 'Node.js'},
+    {'id': 'sk-5', 'name': 'PostgreSQL'},
   ];
 }
 
@@ -728,6 +749,29 @@ class _MockApiAdapter implements HttpClientAdapter {
           },
         });
       }
+      if (RegExp(r'/applications/[^/]+$').hasMatch(path)) {
+        return _json({
+          'success': true,
+          'data': {
+            'id': 'app-1',
+            'candidateUserId': 'user-123',
+            'jobId': 'job-1',
+            'jobTitle': 'Thực tập sinh Lập trình Flutter',
+            'companyName': 'NovaTech Solutions',
+            'status': 'REVIEWING',
+            'submittedAt': '2026-10-15T10:00:00.000Z',
+            'statusHistory': [
+              {'fromStatus': null, 'toStatus': 'SUBMITTED', 'occurredAt': '2026-10-15T10:00:00.000Z'},
+              {'fromStatus': 'SUBMITTED', 'toStatus': 'REVIEWING', 'occurredAt': '2026-10-15T14:30:00.000Z'},
+            ],
+            'candidate': {
+              'fullName': 'Nguyễn Văn An',
+              'email': 'sinhvien.an@interngo.vn',
+              'phone': '0912345678',
+            },
+          },
+        });
+      }
       return _json({
         'success': true,
         'data': [
@@ -908,6 +952,7 @@ void main() {
             chatRepositoryProvider.overrideWithValue(_MockChatRepo()),
             notificationsRepositoryProvider.overrideWithValue(_MockNotificationsRepo()),
             adminRepositoryProvider.overrideWithValue(_MockAdminRepo()),
+            authGatewayProvider.overrideWithValue(_MockAuthGateway()),
             firebaseUserProvider.overrideWithValue(AsyncData<firebase.User?>(_FakeFirebaseUser())),
             firebaseIdTokenProvider.overrideWith((ref) async => 'fake-token'),
             firebaseClientConfiguredProvider.overrideWithValue(true),
