@@ -12,6 +12,7 @@ const native = {
   client: [{
     client_info: { android_client_info: { package_name: 'vn.interngo.interngo_mobile' }, mobilesdk_app_id: config.FIREBASE_APP_ID },
     api_key: [{ current_key: config.FIREBASE_API_KEY }],
+    oauth_client: [{ client_id: '123-web.apps.googleusercontent.com', client_type: 3 }],
   }],
 };
 describe('signed release client boundary', () => {
