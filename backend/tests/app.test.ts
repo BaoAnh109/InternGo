@@ -46,7 +46,7 @@ describe('system health endpoints', () => {
     expect(response.body.ip).toBe('203.0.113.8');
   });
 
-  it('logs unexpected development errors for diagnosis while keeping the API response generic', async () => {
+  it('logs unexpected errors without exposing diagnostics while keeping the API response generic', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const logLines: string[] = [];
     const destination = {
@@ -66,8 +66,9 @@ describe('system health endpoints', () => {
 
       expect(response.status).toBe(500);
       expect(response.body.error.message).toBe('An unexpected error occurred.');
-      expect(logLines.join('')).toContain('synthetic database diagnostic');
-      expect(logLines.join('')).toContain('Unhandled API error (development)');
+      expect(logLines.join('')).toContain('"errorName":"Error"');
+      expect(logLines.join('')).not.toContain('synthetic database diagnostic');
+      expect(logLines.join('')).toContain('Unhandled API error');
     } finally {
       vi.unstubAllEnvs();
     }
