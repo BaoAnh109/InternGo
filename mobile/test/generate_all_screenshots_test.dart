@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -17,8 +16,6 @@ import 'package:interngo_mobile/core/network/api_client.dart';
 import 'package:interngo_mobile/features/admin/admin_audit_screen.dart';
 import 'package:interngo_mobile/features/admin/admin_operations_screen.dart';
 import 'package:interngo_mobile/features/admin/admin_repository.dart';
-import 'package:interngo_mobile/features/applications/application_pdf_viewer.dart';
-import 'package:interngo_mobile/features/applications/application_providers.dart';
 import 'package:interngo_mobile/features/applications/application_screens.dart';
 import 'package:interngo_mobile/features/auth/auth_models.dart';
 import 'package:interngo_mobile/features/auth/auth_providers.dart';
@@ -40,7 +37,6 @@ import 'package:interngo_mobile/features/jobs/candidate_jobs_screen.dart';
 import 'package:interngo_mobile/features/jobs/job_models.dart';
 import 'package:interngo_mobile/features/jobs/jobs_providers.dart';
 import 'package:interngo_mobile/features/jobs/jobs_repository.dart';
-import 'package:interngo_mobile/features/jobs/recruiter_job_model.dart';
 import 'package:interngo_mobile/features/jobs/recruiter_job_screens.dart';
 import 'package:interngo_mobile/features/notifications/notification_models.dart';
 import 'package:interngo_mobile/features/notifications/notification_providers.dart';
@@ -113,7 +109,7 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String filename) async
   await tester.runAsync(() async {
     final boundary = key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
     if (boundary == null) {
-      print('Warning: boundary is null for $filename');
+      debugPrint('Warning: boundary is null for $filename');
       return;
     }
     final image = await boundary.toImage(pixelRatio: 2.0);
@@ -123,7 +119,7 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String filename) async
     final file = File('../docs/baocaolan2/screenshots/$filename');
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(bytes);
-    print('Generated: $filename (${file.lengthSync()} bytes)');
+    debugPrint('Generated: $filename (${file.lengthSync()} bytes)');
   });
 }
 
