@@ -14,6 +14,21 @@ flutter devices
 
 Thay `SERIAL` bằng device ID. Script chạy flavor `production` ở chế độ release, đọc `config/mobile.production.json` và dùng khóa ký riêng. Máy chạy app không cần khởi động backend, PostgreSQL hoặc Firebase Emulator.
 
+### Chạy development để duyệt việc làm công khai
+
+Flavor `development` chỉ cần API URL HTTPS public; Firebase vẫn cần được cấu hình riêng trước khi dùng đăng nhập hoặc ứng tuyển. Từ thư mục gốc repo:
+
+```powershell
+Push-Location mobile
+flutter run --debug --flavor development `
+  --dart-define=APP_ENV=development `
+  --dart-define=API_BASE_URL=https://interngo-development.onrender.com/api `
+  -d emulator-5554
+Pop-Location
+```
+
+Thay `emulator-5554` bằng device ID từ `flutter devices`. Lệnh development không dùng Firebase native plugin; production vẫn yêu cầu `google-services.json` đúng package.
+
 ## Build và kiểm tra
 
 Build từ thư mục gốc repo:

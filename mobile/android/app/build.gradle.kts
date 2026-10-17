@@ -4,7 +4,19 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    id("com.google.gms.google-services")
+    id("com.google.gms.google-services") apply false
+}
+
+// Production also consumes Firebase's native Android configuration. Development
+// can browse public API data without requiring a Firebase project registration.
+val productionVariantRequested = gradle.startParameter.taskNames.any {
+    it.contains("Production", ignoreCase = true)
+}
+if (productionVariantRequested) {
+    require(file("src/production/google-services.json").isFile) {
+        "Production Android builds require app/src/production/google-services.json."
+    }
+    apply(plugin = "com.google.gms.google-services")
 }
 
 val releaseKeys = Properties()

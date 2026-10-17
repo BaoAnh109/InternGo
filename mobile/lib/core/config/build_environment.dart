@@ -43,10 +43,16 @@ abstract final class BuildEnvironment {
         !isPublicApiHost(uri.host)) {
       return false;
     }
-    return firebaseOptions != null &&
-        !const bool.fromEnvironment('USE_FIREBASE_AUTH_EMULATOR') &&
-        const String.fromEnvironment('FIREBASE_AUTH_EMULATOR_HOST').isEmpty &&
-        const String.fromEnvironment('FIREBASE_STORAGE_EMULATOR_HOST').isEmpty;
+    if (const bool.fromEnvironment('USE_FIREBASE_AUTH_EMULATOR') ||
+        const String.fromEnvironment('FIREBASE_AUTH_EMULATOR_HOST').isNotEmpty ||
+        const String.fromEnvironment('FIREBASE_STORAGE_EMULATOR_HOST')
+            .isNotEmpty) {
+      return false;
+    }
+
+    // Public browsing does not need Firebase. Production still requires a real
+    // Firebase client before the app starts.
+    return current == AppEnvironment.development || firebaseOptions != null;
   }
 
   static FirebaseOptions? get firebaseOptions {
