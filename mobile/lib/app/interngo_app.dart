@@ -1,4 +1,9 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart' as firebase;
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -12,6 +17,8 @@ import '../features/jobs/candidate_jobs_screen.dart';
 import '../features/chat/conversation_list_screen.dart';
 import '../features/chat/chat_thread_screen.dart';
 import '../features/notifications/notifications_screen.dart';
+import '../features/notifications/notification_push_service.dart';
+import '../features/notifications/notification_providers.dart';
 import '../features/reports/report_screens.dart';
 import '../features/profile/candidate_profile_screen.dart';
 import '../features/company/company_screens.dart';
@@ -275,15 +282,61 @@ class _RouterRefreshNotifier extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
-class MyApp extends ConsumerWidget {
+class MyApp extends ConsumerStatefulWidget {
   const MyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> {
+  NotificationPushService? _pushService;
+  ProviderSubscription<AsyncValue<firebase.User?>>? _authSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!ref.read(firebaseClientConfiguredProvider)) return;
+
+    final service = NotificationPushService(
+      messaging: FirebaseMessaging.instance,
+      localNotifications: FlutterLocalNotificationsPlugin(),
+      repository: ref.read(notificationsRepositoryProvider),
+      router: ref.read(appRouterProvider),
+    );
+    _pushService = service;
+    unawaited(service.initialize());
+    _authSubscription = ref.listenManual<AsyncValue<firebase.User?>>(
+      firebaseUserProvider,
+      (previous, next) {
+        final authState = next.asData;
+        if (authState != null) _schedulePushSync(authState.value);
+      },
+    );
+    final authState = ref.read(firebaseUserProvider).asData;
+    if (authState != null) _schedulePushSync(authState.value);
+  }
+
+  void _schedulePushSync(firebase.User? user) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_pushService?.syncUser(user));
+    });
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.close();
+    _pushService?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final router = ref.watch(appRouterProvider);
     return MaterialApp.router(
       title: 'InternGo',
       theme: InternGoTheme.light,
-      routerConfig: ref.watch(appRouterProvider),
+      routerConfig: router,
       debugShowCheckedModeBanner: false,
     );
   }

@@ -27,22 +27,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   bool _loading = true;
   String? _error;
   _NotificationFilter _filter = _NotificationFilter.all;
-  StreamSubscription<String>? _tokenRefreshSubscription;
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
-  StreamSubscription<RemoteMessage>? _openedSubscription;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
-    unawaited(_registerPushDevice());
     _foregroundSubscription = FirebaseMessaging.onMessage.listen((_) {
       if (mounted) unawaited(_load());
     });
-    _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(
-      _openFromPush,
-    );
-    unawaited(_openInitialPush());
   }
 
   Future<String> _accountToken() async {
@@ -92,55 +85,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
             : 'Không thể tải thông báo. Vui lòng thử lại.';
         _loading = false;
       });
-    }
-  }
-
-  Future<void> _registerPushDevice() async {
-    try {
-      final messaging = FirebaseMessaging.instance;
-      final settings = await messaging.requestPermission();
-      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
-      final token = await _accountToken();
-      final deviceToken = await messaging.getToken();
-      if (deviceToken == null || deviceToken.isEmpty) return;
-      await ref
-          .read(notificationsRepositoryProvider)
-          .registerDeviceToken(token: token, fcmToken: deviceToken);
-      await _tokenRefreshSubscription?.cancel();
-      _tokenRefreshSubscription = messaging.onTokenRefresh.listen((next) {
-        unawaited(_registerRefreshedToken(next));
-      });
-    } catch (_) {
-      // In-App notifications remain available when Push is not configured.
-    }
-  }
-
-  Future<void> _registerRefreshedToken(String deviceToken) async {
-    try {
-      final token = await _accountToken();
-      await ref
-          .read(notificationsRepositoryProvider)
-          .registerDeviceToken(token: token, fcmToken: deviceToken);
-    } catch (_) {
-      // A later token refresh or Notifications visit retries registration.
-    }
-  }
-
-  Future<void> _openInitialPush() async {
-    try {
-      final message = await FirebaseMessaging.instance.getInitialMessage();
-      if (message != null && mounted) _openFromPush(message);
-    } catch (_) {
-      // Firebase setup is optional in local development.
-    }
-  }
-
-  void _openFromPush(RemoteMessage message) {
-    final data = message.data;
-    if (data['resourceType'] == 'CONVERSATION' &&
-        data['resourceId'] is String &&
-        mounted) {
-      context.push('/conversations/${data['resourceId']}');
     }
   }
 
@@ -202,9 +146,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   @override
   void dispose() {
-    unawaited(_tokenRefreshSubscription?.cancel());
     unawaited(_foregroundSubscription?.cancel());
-    unawaited(_openedSubscription?.cancel());
     super.dispose();
   }
 
