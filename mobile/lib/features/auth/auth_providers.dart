@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_sign_in/google_sign_in.dart' as google;
 
 import '../../core/config/build_environment.dart';
 import '../../core/network/api_client.dart';
@@ -10,11 +11,19 @@ final apiClientProvider = Provider<ApiClient>(
   (ref) => ApiClient(baseUrl: BuildEnvironment.apiBaseUrl),
 );
 
+final googleIdentityGatewayProvider = Provider<GoogleIdentityGateway>(
+  (ref) => FirebaseGoogleIdentityGateway(
+    google.GoogleSignIn.instance,
+    serverClientId: BuildEnvironment.googleServerClientId,
+  ),
+);
+
 final authGatewayProvider = Provider<AuthGateway?>((ref) {
   if (!ref.watch(firebaseClientConfiguredProvider)) return null;
   return FirebaseAuthRepository(
     firebase.FirebaseAuth.instance,
     ref.watch(apiClientProvider),
+    ref.watch(googleIdentityGatewayProvider),
   );
 });
 

@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
+import 'package:google_sign_in/google_sign_in.dart' as google;
 
 import '../../core/network/api_client.dart';
 import 'auth_models.dart';
@@ -24,6 +25,8 @@ abstract interface class AuthGateway {
 
   Future<void> signIn({required String email, required String password});
 
+  Future<bool> signInWithGoogle();
+
   Future<AccountSession> loadCurrentAccount(firebase.User user);
 
   Future<void> signOut();
@@ -37,11 +40,77 @@ abstract interface class AuthGateway {
   });
 }
 
+abstract interface class GoogleIdentityGateway {
+  Future<String?> signInAndGetIdToken();
+
+  Future<void> signOut();
+}
+
+class FirebaseGoogleIdentityGateway implements GoogleIdentityGateway {
+  FirebaseGoogleIdentityGateway(this._googleSignIn, {String? serverClientId})
+    : _serverClientId = serverClientId?.trim();
+
+  final google.GoogleSignIn _googleSignIn;
+  final String? _serverClientId;
+  Future<void>? _initialization;
+
+  Future<void> _initialize() async {
+    final serverClientId = _serverClientId;
+    final initialization = _initialization ??= _googleSignIn.initialize(
+      serverClientId: serverClientId == null || serverClientId.isEmpty
+          ? null
+          : serverClientId,
+    );
+    try {
+      await initialization;
+    } catch (_) {
+      if (identical(_initialization, initialization)) _initialization = null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String?> signInAndGetIdToken() async {
+    try {
+      await _initialize();
+      if (!_googleSignIn.supportsAuthenticate()) {
+        throw const AuthFailure(
+          'Đăng nhập Google chưa được hỗ trợ trên nền tảng này.',
+        );
+      }
+      final account = await _googleSignIn.authenticate();
+      final idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw const AuthFailure(
+          'Không nhận được mã xác thực Google. Kiểm tra cấu hình OAuth của ứng dụng.',
+        );
+      }
+      return idToken;
+    } on google.GoogleSignInException catch (error) {
+      if (error.code == google.GoogleSignInExceptionCode.canceled) return null;
+      if (error.code ==
+          google.GoogleSignInExceptionCode.clientConfigurationError) {
+        throw const AuthFailure(
+          'Cấu hình đăng nhập Google chưa hợp lệ. Kiểm tra OAuth client và dấu vân tay SHA trong Firebase.',
+        );
+      }
+      throw const AuthFailure('Không thể đăng nhập Google. Vui lòng thử lại.');
+    }
+  }
+
+  @override
+  Future<void> signOut() async {
+    if (_initialization == null) return;
+    await _googleSignIn.signOut();
+  }
+}
+
 class FirebaseAuthRepository implements AuthGateway {
-  FirebaseAuthRepository(this._auth, this._apiClient);
+  FirebaseAuthRepository(this._auth, this._apiClient, this._googleIdentity);
 
   final firebase.FirebaseAuth _auth;
   final ApiClient _apiClient;
+  final GoogleIdentityGateway _googleIdentity;
 
   @override
   Stream<firebase.User?> get authStateChanges => _auth.authStateChanges();
@@ -114,12 +183,33 @@ class FirebaseAuthRepository implements AuthGateway {
   }
 
   @override
+  Future<bool> signInWithGoogle() async {
+    try {
+      final idToken = await _googleIdentity.signInAndGetIdToken();
+      if (idToken == null) return false;
+      await _auth.signInWithCredential(
+        firebase.GoogleAuthProvider.credential(idToken: idToken),
+      );
+      return true;
+    } on firebase.FirebaseAuthException catch (error) {
+      throw AuthFailure(_firebaseMessage(error.code));
+    }
+  }
+
+  @override
   Future<AccountSession> loadCurrentAccount(firebase.User user) async {
     return _apiClient.currentAccount(await _idToken(user));
   }
 
   @override
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() async {
+    await _auth.signOut();
+    try {
+      await _googleIdentity.signOut();
+    } on Object {
+      // Firebase has already ended the app session; provider cleanup is best effort.
+    }
+  }
 
   @override
   Future<void> requestPasswordReset(String email) async {
@@ -160,6 +250,9 @@ class FirebaseAuthRepository implements AuthGateway {
     'user-not-found' ||
     'wrong-password' => 'Email hoặc mật khẩu không chính xác.',
     'email-already-in-use' => 'Email này đã được đăng ký.',
+    'account-exists-with-different-credential' => 'Email này đã đăng ký bằng phương thức khác. Hãy đăng nhập bằng phương thức cũ.',
+    'operation-not-allowed' =>
+      'Phương thức đăng nhập này chưa được bật trong Firebase.',
     'invalid-email' => 'Địa chỉ email không hợp lệ.',
     'weak-password' => 'Mật khẩu phải có ít nhất 8 ký tự.',
     'too-many-requests' =>

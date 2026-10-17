@@ -63,6 +63,30 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    final auth = ref.read(authGatewayProvider);
+    if (auth == null) {
+      setState(() => _error = 'Ứng dụng chưa được cấu hình Firebase.');
+      return;
+    }
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+    });
+    try {
+      final signedIn = await auth.signInWithGoogle();
+      if (!signedIn) return;
+      ref.invalidate(authSessionProvider);
+      if (mounted) {
+        context.go(authRouteWithReturn('/register', widget.redirectLocation));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
@@ -139,6 +163,24 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     )
                   : const Text('Đăng nhập'),
             ),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Row(
+                children: [
+                  Expanded(child: Divider()),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('HOẶC'),
+                  ),
+                  Expanded(child: Divider()),
+                ],
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _isSubmitting ? null : _signInWithGoogle,
+              icon: const Icon(Icons.login_rounded),
+              label: const Text('Tiếp tục với Google'),
+            ),
             const SizedBox(height: 12),
             TextButton(
               onPressed: () => context.go(
@@ -179,8 +221,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   @override
   void initState() {
     super.initState();
-    _emailController.text =
-        ref.read(authGatewayProvider)?.currentUser?.email ?? '';
+    final user = ref.read(authGatewayProvider)?.currentUser;
+    _emailController.text = user?.email ?? '';
+    _nameController.text = user?.displayName ?? '';
   }
 
   @override

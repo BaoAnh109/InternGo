@@ -6,6 +6,7 @@ const allowed = new Set([
   'APP_ENV', 'API_BASE_URL', 'USE_FIREBASE_AUTH_EMULATOR',
   'FIREBASE_PROJECT_ID', 'FIREBASE_API_KEY', 'FIREBASE_APP_ID',
   'FIREBASE_MESSAGING_SENDER_ID', 'FIREBASE_AUTH_DOMAIN', 'FIREBASE_STORAGE_BUCKET',
+  'GOOGLE_SERVER_CLIENT_ID',
 ]);
 export function assertReleaseConfig(config, native) {
   if (!config || typeof config !== 'object' || Array.isArray(config)) throw new Error('Client configuration must be a JSON object.');
@@ -40,6 +41,16 @@ export function assertReleaseConfig(config, native) {
       matches[0].client_info?.mobilesdk_app_id !== config.FIREBASE_APP_ID ||
       !(matches[0].api_key ?? []).some((entry) => entry.current_key === config.FIREBASE_API_KEY)) {
     throw new Error('Native Firebase and release client options must match the production Android application.');
+  }
+  const googleWebClientIds = (matches[0].oauth_client ?? [])
+    .filter((client) => Number(client.client_type) === 3)
+    .map((client) => client.client_id)
+    .filter((clientId) => typeof clientId === 'string' && clientId.endsWith('.apps.googleusercontent.com'));
+  if (googleWebClientIds.length === 0) {
+    throw new Error('Google Sign-In requires a web OAuth client in google-services.json. Enable Google in Firebase Authentication and download the Android config again.');
+  }
+  if (config.GOOGLE_SERVER_CLIENT_ID && !googleWebClientIds.includes(config.GOOGLE_SERVER_CLIENT_ID)) {
+    throw new Error('GOOGLE_SERVER_CLIENT_ID must match the web OAuth client in google-services.json.');
   }
   return api;
 }

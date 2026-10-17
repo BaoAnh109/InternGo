@@ -24,6 +24,9 @@ abstract final class BuildEnvironment {
   static const _firebaseAuthDomain = String.fromEnvironment(
     'FIREBASE_AUTH_DOMAIN',
   );
+  static const googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+  );
 
   static AppEnvironment get current => switch (_environment) {
     'development' => AppEnvironment.development,

@@ -82,6 +82,13 @@ void main() {
     );
   });
 
+  test(
+    'keeps a newly authenticated Google identity on profile registration',
+    () {
+      expect(_redirect(location: '/register', authenticated: true), isNull);
+    },
+  );
+
   test('returns an authenticated Candidate to the pending Apply route', () {
     expect(
       _redirect(

@@ -38,7 +38,7 @@ flowchart LR
 | API và realtime | Node.js, Express, Socket.IO; Render Free, một API instance |
 | Database | PostgreSQL trên Supabase; Prisma quản lý schema/migration |
 | File | Supabase Storage, bucket private `interngo-private`; quyền truy cập do backend kiểm tra |
-| Đăng nhập / thông báo | Firebase Auth Email/Password và FCM, project thật |
+| Đăng nhập / thông báo | Firebase Auth Email/Password, Google Sign-In (cần bật Google provider/OAuth) và FCM |
 | Email OTP | Brevo HTTP API, yêu cầu sender đã xác minh |
 | Tác vụ nền | Scheduler trong process API với `RUN_SCHEDULER=true` |
 
@@ -48,7 +48,7 @@ Nhánh `main` là nguồn phát hành production theo quy ước của dự án.
 
 Runtime dùng `NODE_ENV=production`. Setting nghiệp vụ `APP_STAGE=development` vẫn được giữ cùng các policy chưa duyệt; chỉ đổi thành `production` sau khi chốt consent/policy theo [các mục còn mở](docs/open-items.md). Việc đổi nhánh deploy không tự phê duyệt các policy này.
 
-Tại lần nghiệm thu ngày **16/10/2026**, health, readiness, danh mục và danh sách việc làm cloud đã trả 200; Admin đầu tiên đã được xác minh qua Firebase ID token và `/api/v1/me`. APK release đã tải danh mục/việc làm trên máy ảo Android. Các luồng đăng ký/login email-password trong APK, email OTP, file private, apply/chat và hai thiết bị khác mạng vẫn cần nghiệm thu. Chi tiết bằng chứng nằm trong [runbook server](docs/deployment/server-release.md).
+Tại lần nghiệm thu ngày **16/10/2026**, health, readiness, danh mục và danh sách việc làm cloud đã trả 200; Admin đầu tiên đã được xác minh qua Firebase ID token và `/api/v1/me`. APK release đã tải danh mục/việc làm trên máy ảo Android. Các luồng đăng ký/login email-password, Google Sign-In, email OTP, file private, apply/chat và hai thiết bị khác mạng vẫn cần nghiệm thu. Google Sign-In cần bật provider và Web OAuth client trong Firebase Console trước khi build release. Chi tiết bằng chứng nằm trong [runbook server](docs/deployment/server-release.md).
 
 <a id="chay-nhanh"></a>
 
@@ -146,8 +146,9 @@ Lấy các giá trị từ `google-services.json` của cùng app Android:
 | `FIREBASE_MESSAGING_SENDER_ID` | `project_info.project_number`, lưu dưới dạng chuỗi |
 | `FIREBASE_APP_ID` | `client_info.mobilesdk_app_id` của client có package `vn.interngo.interngo_mobile` |
 | `FIREBASE_API_KEY` | `api_key[].current_key` của client đó |
+| `GOOGLE_SERVER_CLIENT_ID` | `oauth_client[].client_id` có `client_type: 3` (Web client) |
 
-Đặt file native tại đúng đường dẫn `mobile/android/app/src/production/google-services.json`. Nếu tạo môi trường mới, Firebase project của app và backend phải trùng nhau, đồng thời bật Authentication Email/Password.
+Đặt file native tại đúng đường dẫn `mobile/android/app/src/production/google-services.json`. Trong Firebase Console, bật Authentication Email/Password và Google, thêm SHA-1/SHA-256 của chứng chỉ debug và release cho Android app, rồi tải lại file native. `GOOGLE_SERVER_CLIENT_ID` phải là Web OAuth client trong cùng file. Release preflight sẽ báo lỗi nếu thiếu Web client hoặc ID không khớp. Firebase project của app và backend phải trùng nhau.
 
 Các trường Firebase phía client được đóng gói vào app. **DATABASE_URL, Firebase Admin JSON, Supabase server/storage key, BREVO_API_KEY và OTP_HMAC_SECRET chỉ nằm ở server**, không thêm vào config mobile.
 

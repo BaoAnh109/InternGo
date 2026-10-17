@@ -16,7 +16,7 @@ Thay `SERIAL` bằng device ID. Script chạy flavor `production` ở chế đ�
 
 ### Chạy development để duyệt việc làm công khai
 
-Flavor `development` chỉ cần API URL HTTPS public; Firebase vẫn cần được cấu hình riêng trước khi dùng đăng nhập hoặc ứng tuyển. Từ thư mục gốc repo:
+Flavor `development` chỉ cần API URL HTTPS public để duyệt việc làm; Firebase vẫn cần được cấu hình riêng trước khi dùng đăng nhập hoặc ứng tuyển. Đăng nhập Google cần bật Google provider trong Firebase Authentication, thêm SHA-1/SHA-256 cho package flavor và cung cấp Web OAuth client ID bằng `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`. Từ thư mục gốc repo:
 
 ```powershell
 Push-Location mobile
