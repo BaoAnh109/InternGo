@@ -1,8 +1,16 @@
-# Backend thật và mobile release — cập nhật 2026-10-16
+# Backend thật và mobile release
 
-## Yêu cầu hiện hành
+## Chuyển API sang Northflank — đang chờ điều kiện billing
 
-Sau khi merge PR #3, owner chọn `main` làm nhánh phát hành production. Render service đã đổi source sang `main`; manifest `deployment/render-free.yaml` cũng theo `main`. Auto-deploy giữ tắt, phát hành bằng Manual Deploy sau khi kiểm tra CI. Tên service và URL hiện hữu được giữ để không đổi endpoint trong APK.
+Northflank là đích chuyển backend API/Socket.IO; Supabase PostgreSQL và private Storage tiếp tục được giữ nguyên. Tính đến **23/11/2026**, Northflank project/service chưa được provision hoặc xác minh. Render vẫn là endpoint hiện tại: `https://interngo-development.onrender.com/api`; không retire Render trước khi readiness và các luồng cloud cần thiết trên Northflank pass.
+
+Người dùng đã chọn project riêng tại Asia Southeast/Singapore và yêu cầu rà lại plan/budget. Dashboard team hiện hiển thị Developer Sandbox và quota project/service miễn phí đã được dùng cho tài nguyên hiện có. Các trang giới thiệu/quota công khai của Northflank hiện không thống nhất về giới hạn project; dùng quota đang hiển thị trong team dashboard. Pay as you go tính phí theo usage; giá công khai hiện liệt kê `nf-compute-50` (0.5 vCPU, 1 GB RAM) ở USD 12/tháng nếu chạy liên tục, chưa tính builds/egress và tài nguyên khác. Không có hard cap USD 20/tháng. **Chưa đổi plan, thêm phương thức thanh toán hoặc tạo tài nguyên billable** cho tới khi người dùng xác nhận giới hạn chi tiêu mới. Xem [hướng dẫn Northflank](../../deployment/northflank.md).
+
+Lượt kiểm tra ngày 23/11/2026 ghi nhận readiness Render trả HTTP 404; tình trạng live hiện tại cần xác minh lại bằng endpoint trước khi cutover.
+
+## Hồ sơ deploy đã ghi nhận ngày 16/10/2026
+
+Tại thời điểm ghi nhận 16/10/2026, sau khi merge PR #3, owner chọn `main` làm nhánh phát hành production. Render service đã đổi source sang `main`; manifest `deployment/render-free.yaml` cũng theo `main`. Auto-deploy giữ tắt, phát hành bằng Manual Deploy sau khi kiểm tra CI. Tên service và URL hiện hữu được giữ để không đổi endpoint trong APK. Trạng thái chuyển đổi mới nhất nằm ở mục đầu trang.
 
 Deploy `dep-db95ef2jnfac73al2q7g` từ commit main `7f749d690a9c4d59617f317baf9ae5307bced6b5` đã **Live / Deploy succeeded**, thời gian deploy 1m15s. CI của commit main đã pass cả Backend và Mobile. Script verify cloud sau deploy xác nhận bốn endpoint health/readiness/catalogs/jobs thành công; không có token người dùng trong lượt kiểm tra này. Các bullet bên dưới giữ lại lịch sử triển khai refactor trước khi chuyển main.
 
@@ -30,7 +38,9 @@ Lịch sử: bản refactor ban đầu triển khai trên nhánh `refactor/produ
 - Không import các user/file demo trong `.local/migration`; dữ liệu local cũ được giữ nguyên.
 - APK production release đã cài trên AVD `Pixel_8` / Android API 35, `emulator-5554`. Luồng xem việc làm công khai tải được từ HTTPS server và hiển thị 0 việc làm, khớp database cloud hiện tại. Đây là kiểm chứng một máy ảo, chưa phải hai thiết bị khác mạng.
 
-## Đưa dịch vụ lên chạy
+## Quy trình Render hiện tại và rollback
+
+Các bước bên dưới ghi lại service Render đang giữ traffic và cách khôi phục cho tới khi Northflank được xác minh. Quy trình tạo service mới nằm ở [deployment/northflank.md](../../deployment/northflank.md).
 
 1. Dùng service Render Free hiện có; kiểm tra source branch là `main`, Dockerfile `backend/Dockerfile`, build context repo root. Manifest ở `deployment/render-free.yaml`. Một API instance phục vụ nhiều điện thoại; không thêm cross-instance adapter hoặc Redis.
 2. Điền credentials trực tiếp vào Render Environment/Secret Files; không paste vào Git hoặc chat. Cần DB DSN có TLS, Supabase server storage key, Brevo key/sender và OTP HMAC secret ngẫu nhiên tối thiểu 32 ký tự. Firebase service account JSON đặt trong Secret Files với `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-admin.json`; project phải khớp Firebase client thật.
@@ -44,7 +54,7 @@ Bootstrap Admin dùng cấu hình operator riêng, xác nhận đúng Firebase p
 
 Nếu Supabase project pause, resume từ dashboard. Khi Render ngủ, scheduler/FCM cũng dừng; khi thức runner chạy lại theo dữ liệu đến hạn, giữ lease/retry/transaction hiện có. Không ping giả để tuyên bố có uptime 24/7. Không lưu file lâu dài trên Render filesystem.
 
-## Lấy credentials và điền Render
+## Lấy credentials và điền Render (hiện tại/rollback)
 
 Mở [Render Environment của service](https://dashboard.render.com/web/srv-db7shhon74is73dvqdl0/env). Không gửi secrets vào chat.
 
@@ -63,7 +73,7 @@ Hướng dẫn chính thức: [Supabase connection strings](https://supabase.com
 
 ## Build release
 
-Config `config/mobile.production.json` được tạo từ Firebase Android options thật và endpoint Render đã quan sát. Preflight kiểm tra HTTPS/public hostname, không URL credentials/query, không emulator/demo và native options đúng app ID. Chưa có endpoint/config hợp lệ thì không thay bằng localhost.
+Config `config/mobile.production.json` hiện dùng Firebase Android options thật và endpoint Render đã quan sát. Sau khi Northflank được xác minh, cập nhật API URL rồi build release mới. Preflight kiểm tra HTTPS/public hostname, không URL credentials/query, không emulator/demo và native options đúng app ID. Chưa có endpoint/config hợp lệ thì không thay bằng localhost.
 
 ```powershell
 .\scripts\build-release.ps1 -CheckOnly

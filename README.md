@@ -25,7 +25,7 @@ App kết nối backend HTTPS dùng chung trên cloud. Người dùng ở các m
 ```mermaid
 flowchart LR
     App[Flutter Android] -->|Đăng nhập| Auth[Firebase Auth]
-    App -->|HTTPS / Socket.IO + ID token| API[Express trên Render]
+    App -->|HTTPS / Socket.IO + ID token| API[Express trên Render hiện tại; Northflank là đích chuyển đổi]
     API --> DB[(Supabase PostgreSQL)]
     API --> Files[Supabase Storage private]
     API --> Mail[Brevo email OTP]
@@ -35,7 +35,7 @@ flowchart LR
 | Thành phần | Công nghệ / cấu hình đang dùng |
 | --- | --- |
 | Mobile | Flutter, Android package `vn.interngo.interngo_mobile`, flavor `production` |
-| API và realtime | Node.js, Express, Socket.IO; Render Free, một API instance |
+| API và realtime | Node.js, Express, Socket.IO; Render Free hiện tại, một API instance; Northflank là đích chuyển đổi đang chờ provision |
 | Database | PostgreSQL trên Supabase; Prisma quản lý schema/migration |
 | File | Supabase Storage, bucket private `interngo-private`; quyền truy cập do backend kiểm tra |
 | Đăng nhập / thông báo | Firebase Auth Email/Password, Google Sign-In (cần bật Google provider/OAuth) và FCM |
@@ -44,7 +44,9 @@ flowchart LR
 
 **API base dùng chung:** `https://interngo-development.onrender.com/api`.
 
-Nhánh `main` là nguồn phát hành production theo quy ước của dự án. Hạ tầng dùng các gói miễn phí và chấp nhận server ngủ/cold start. Khi Render ngủ, tác vụ nền cũng tạm dừng; chúng chạy lại khi dịch vụ thức. App đặt thời gian chờ nhận phản hồi API lên 90 giây. Chưa có cam kết uptime 24/7.
+**Đích chuyển đổi (chưa triển khai):** chỉ chuyển API/Socket.IO sang Northflank tại Asia Southeast; PostgreSQL và private Storage vẫn ở Supabase. Giữ Render làm endpoint hiện tại cho tới khi Northflank được tạo, readiness được xác minh và bản mobile mới được phát hành. Xem [hướng dẫn Northflank](deployment/northflank.md).
+
+Nhánh `main` là nguồn phát hành production theo quy ước của dự án. Render hiện dùng gói Free và chấp nhận server ngủ/cold start. Khi Render ngủ, tác vụ nền cũng tạm dừng; chúng chạy lại khi dịch vụ thức. App đặt thời gian chờ nhận phản hồi API lên 90 giây. Chưa có cam kết uptime 24/7.
 
 Runtime dùng `NODE_ENV=production`. Setting nghiệp vụ `APP_STAGE=development` vẫn được giữ cùng các policy chưa duyệt; chỉ đổi thành `production` sau khi chốt consent/policy theo [các mục còn mở](docs/open-items.md). Việc đổi nhánh deploy không tự phê duyệt các policy này.
 
@@ -136,7 +138,7 @@ Copy-Item mobile/android/key.properties.example mobile/android/key.properties
 
 ### 3. Điền cấu hình mobile
 
-Trong `config/mobile.production.json`, đặt `APP_ENV` thành `production`, `API_BASE_URL` thành `https://interngo-development.onrender.com/api` và `USE_FIREBASE_AUTH_EMULATOR` thành boolean `false`. Thay toàn bộ placeholder Firebase trong file mẫu.
+Trong `config/mobile.production.json`, đặt `APP_ENV` thành `production`, `API_BASE_URL` thành endpoint hiện hành `https://interngo-development.onrender.com/api` cho tới khi cutover được xác minh, và `USE_FIREBASE_AUTH_EMULATOR` thành boolean `false`. Khi Northflank sẵn sàng, thay URL bằng hostname thật của service rồi build/phát hành APK/AAB mới. Thay toàn bộ placeholder Firebase trong file mẫu.
 
 Lấy các giá trị từ `google-services.json` của cùng app Android:
 
@@ -312,15 +314,19 @@ npm start
 
 `npm start` chạy `dist/server.js`; nếu muốn chạy worker độc lập có thể dùng `npm run worker` với cấu hình operator tương ứng. Trên Render hiện dùng scheduler cùng API (`RUN_SCHEDULER=true`), tránh chạy thêm worker trùng. Máy chỉ chạy mobile không cần thực hiện mục này.
 
-### Deploy Render
+### Render hiện tại và rollback
 
 - Dockerfile: [backend/Dockerfile](backend/Dockerfile); build context là thư mục gốc repo. Build thử: `docker build --target runtime -f backend/Dockerfile .`.
-- Manifest: [deployment/render-free.yaml](deployment/render-free.yaml); server port `10000`, health check `/api/v1/health/ready`.
+- Manifest [deployment/render-free.yaml](deployment/render-free.yaml) hiện chỉ giữ làm tài liệu legacy/rollback; server port `10000`, health check `/api/v1/health/ready`.
 - Biến server đặt trực tiếp trong Render Environment. Firebase Admin JSON dùng Secret Files; không đưa secret vào Docker image hay config mobile.
 - Migration là thao tác operator riêng qua admin image/job. Startup API không chạy migration, reset hoặc seed. Backup và đối chiếu database đích trước migration mới.
 - Database/file bền vững nằm trên Supabase; không lưu file người dùng lâu dài trên Render filesystem. Bucket phải private. Supabase Data API hiện đã tắt; chỉ bật lại khi grants/RLS nghiệp vụ đã được thiết kế và kiểm tra.
 
-**Nhánh phát hành:** `main`, sau khi refactor được merge qua PR [#3](https://github.com/gibor06/HUIT_InterGo/pull/3). Render đã được chuyển source sang `main`; manifest trong repo cũng dùng `main`. Auto-deploy vẫn tắt: sau khi PR merge và CI xanh, operator chọn Manual Deploy → Deploy latest commit rồi kiểm tra trạng thái Live và chạy script verify cloud. Tên service/URL `interngo-development` được giữ để APK hiện tại tiếp tục truy cập đúng endpoint.
+Render hiện là endpoint đang dùng. Auto-deploy của Render vẫn tắt; giữ service này cho tới khi Northflank readiness và các luồng cần thiết đã được nghiệm thu.
+
+### Đích Northflank
+
+Northflank chưa được provision hoặc xác minh. Hướng dẫn cấu hình project, auto-deploy từ `main`, port, health checks, secrets và quota nằm trong [deployment/northflank.md](deployment/northflank.md). Push lên `deloy/BE` không tự deploy; sau khi review/merge vào `main`, Northflank sẽ tự build/deploy theo lựa chọn đã chốt.
 
 <a id="kiem-tra-ma-nguon"></a>
 

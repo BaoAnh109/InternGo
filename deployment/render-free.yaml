@@ -1,5 +1,7 @@
-# Review this template, then connect the repository in Render as a Blueprint.
-# main is the production release source; one free instance, no startup seed/migration.
+# LEGACY / ROLLBACK ONLY. Northflank is the migration target; do not use this file
+# as the active deployment configuration after the Northflank cutover is verified.
+# Keep the existing Render service until the replacement endpoint and mobile release pass verification.
+# Historical Render setup: main source, one free instance, no startup seed/migration.
 services:
   - type: web
     name: interngo-development
