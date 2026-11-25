@@ -308,9 +308,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                   child: Text('Nhà tuyển dụng'),
                 ),
               ],
-              onChanged: hasFirebaseAccount
-                  ? null
-                  : (role) => setState(() => _role = role ?? _role),
+              onChanged: (role) => setState(() => _role = role ?? _role),
             ),
             const SizedBox(height: 16),
             TextFormField(
@@ -334,20 +332,21 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 prefixIcon: Icon(Icons.phone_outlined),
               ),
             ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _passwordController,
-              readOnly: hasFirebaseAccount,
-              obscureText: true,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(
-                labelText: 'Mật khẩu',
-                prefixIcon: Icon(Icons.lock_outline),
+            if (!hasFirebaseAccount) ...[
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _passwordController,
+                obscureText: true,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  labelText: 'Mật khẩu',
+                  prefixIcon: Icon(Icons.lock_outline),
+                ),
+                validator: (value) => value == null || value.length < 8
+                    ? 'Mật khẩu cần ít nhất 8 ký tự.'
+                    : null,
               ),
-              validator: (value) => value == null || value.length < 8
-                  ? 'Mật khẩu cần ít nhất 8 ký tự.'
-                  : null,
-            ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 16),
               AuthInlineError(message: _error!),
