@@ -25,7 +25,7 @@ App kết nối backend HTTPS dùng chung trên cloud. Người dùng ở các m
 ```mermaid
 flowchart LR
     App[Flutter Android] -->|Đăng nhập| Auth[Firebase Auth]
-    App -->|HTTPS / Socket.IO + ID token| API[Express trên Render hiện tại; Northflank là đích chuyển đổi]
+    App -->|HTTPS / Socket.IO + ID token| API[Express + Socket.IO trên Northflank Free]
     API --> DB[(Supabase PostgreSQL)]
     API --> Files[Supabase Storage private]
     API --> Mail[Brevo email OTP]
@@ -35,7 +35,7 @@ flowchart LR
 | Thành phần | Công nghệ / cấu hình đang dùng |
 | --- | --- |
 | Mobile | Flutter, Android package `vn.interngo.interngo_mobile`, flavor `production` |
-| API và realtime | Node.js, Express, Socket.IO; Render Free hiện tại, một API instance; Northflank là đích chuyển đổi đang chờ provision |
+| API và realtime | Node.js, Express, Socket.IO trên Northflank Free (`nf-compute-10`, Europe - West London), một API instance, auto-deploy từ `main` |
 | Database | PostgreSQL trên Supabase; Prisma quản lý schema/migration |
 | File | Supabase Storage, bucket private `interngo-private`; quyền truy cập do backend kiểm tra |
 | Đăng nhập / thông báo | Firebase Auth Email/Password, Google Sign-In (cần bật Google provider/OAuth) và FCM |
@@ -46,7 +46,7 @@ flowchart LR
 
 **Host hiện tại:** Backend API/Socket.IO chạy trên Northflank (Free tier `nf-compute-10`, region Europe - West London); PostgreSQL và private Storage ở Supabase. Xem [hướng dẫn Northflank](deployment/northflank.md).
 
-Nhánh `main` là nguồn phát hành production theo quy ước của dự án. Render hiện dùng gói Free và chấp nhận server ngủ/cold start. Khi Render ngủ, tác vụ nền cũng tạm dừng; chúng chạy lại khi dịch vụ thức. App đặt thời gian chờ nhận phản hồi API lên 90 giây. Chưa có cam kết uptime 24/7.
+Nhánh `main` là nguồn phát hành production theo quy ước của dự án (auto-deploy lên Northflank). Northflank hiện dùng gói Free (`nf-compute-10`, Europe - West London). App đặt thời gian chờ nhận phản hồi API lên 90 giây. Chưa có cam kết uptime 24/7.
 
 Runtime dùng `NODE_ENV=production`. Setting nghiệp vụ `APP_STAGE=development` vẫn được giữ cùng các policy chưa duyệt; chỉ đổi thành `production` sau khi chốt consent/policy theo [các mục còn mở](docs/open-items.md). Việc đổi nhánh deploy không tự phê duyệt các policy này.
 
