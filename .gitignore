@@ -36,6 +36,7 @@ mobile/.flutter-plugins
 mobile/.flutter-plugins-dependencies
 mobile/.packages
 mobile/build/
+mobile/android/build/
 mobile/android/.gradle/
 mobile/android/.kotlin/
 mobile/android/local.properties
@@ -52,3 +53,11 @@ mobile/*.iml
 *.swp
 Thumbs.db
 Desktop.ini
+
+# Knowns local runtime state
+.knowns/agent-work.json
+.knowns/chats.json
+.knowns/history/
+.knowns/time-entries.json
+.knowns/time.json
+.knowns/workspaces.json
