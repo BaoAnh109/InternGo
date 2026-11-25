@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import 'notification_providers.dart';
 
 class NotificationBellButton extends ConsumerWidget {
-  const NotificationBellButton({super.key});
+  const NotificationBellButton({this.color, super.key});
+
+  final Color? color;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -19,9 +21,9 @@ class NotificationBellButton extends ConsumerWidget {
       icon: unread > 0
           ? Badge(
               label: Text(unread > 99 ? '99+' : '$unread'),
-              child: const Icon(Icons.notifications_outlined),
+              child: Icon(Icons.notifications_outlined, color: color),
             )
-          : const Icon(Icons.notifications_outlined),
+          : Icon(Icons.notifications_outlined, color: color),
     );
   }
 }

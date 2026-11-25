@@ -8,6 +8,7 @@ import '../../core/config/build_environment.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_models.dart';
+import '../notifications/notification_bell_button.dart';
 import 'candidate_browse_components.dart';
 import 'job_models.dart';
 import 'jobs_providers.dart';
@@ -196,15 +197,7 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
           onPressed: () => context.go('/login'),
           icon: const Icon(Icons.login_rounded, color: Colors.white),
         ),
-      if (!isGuest)
-        IconButton(
-          tooltip: 'Thông báo',
-          onPressed: () => context.push('/notifications'),
-          icon: const Icon(
-            Icons.notifications_none_rounded,
-            color: Colors.white,
-          ),
-        ),
+      if (!isGuest) const NotificationBellButton(color: Colors.white),
       if (!isGuest)
         PopupMenuButton<_CandidateJobsAction>(
           tooltip: 'Các mục khác',
