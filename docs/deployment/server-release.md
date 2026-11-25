@@ -1,12 +1,8 @@
 # Backend thật và mobile release
 
-## Chuyển API sang Northflank — đang chờ điều kiện billing
+## Chuyển API sang Northflank — đã triển khai (Free tier)
 
-Northflank là đích chuyển backend API/Socket.IO; Supabase PostgreSQL và private Storage tiếp tục được giữ nguyên. Tính đến **23/11/2026**, Northflank project/service chưa được provision hoặc xác minh. Render vẫn là endpoint hiện tại: `https://interngo-development.onrender.com/api`; không retire Render trước khi readiness và các luồng cloud cần thiết trên Northflank pass.
-
-Người dùng đã chọn project riêng tại Asia Southeast/Singapore và yêu cầu rà lại plan/budget. Dashboard team hiện hiển thị Developer Sandbox và quota project/service miễn phí đã được dùng cho tài nguyên hiện có. Các trang giới thiệu/quota công khai của Northflank hiện không thống nhất về giới hạn project; dùng quota đang hiển thị trong team dashboard. Pay as you go tính phí theo usage; giá công khai hiện liệt kê `nf-compute-50` (0.5 vCPU, 1 GB RAM) ở USD 12/tháng nếu chạy liên tục, chưa tính builds/egress và tài nguyên khác. Không có hard cap USD 20/tháng. **Chưa đổi plan, thêm phương thức thanh toán hoặc tạo tài nguyên billable** cho tới khi người dùng xác nhận giới hạn chi tiêu mới. Xem [hướng dẫn Northflank](../../deployment/northflank.md).
-
-Lượt kiểm tra ngày 23/11/2026 ghi nhận readiness Render trả HTTP 404; tình trạng live hiện tại cần xác minh lại bằng endpoint trước khi cutover.
+Northflank là host hiện tại của backend API/Socket.IO (`interngo-api`, Free tier `nf-compute-10`, region `Europe - West (London)`, auto-deploy từ nhánh `main` của `gibor06/HUIT_InterGo`). PostgreSQL và private Storage (`interngo-private`) đặt tại Supabase (`eygzquplvajtwiiezilo`, region `eu-west-2`). Endpoint public đang chạy: `https://p01--interngo-api--mljgq86n9fcx.code.run/api`. Render (`https://interngo-development.onrender.com/api`) chỉ còn là hồ sơ lịch sử/rollback. Xem [hướng dẫn Northflank](../../deployment/northflank.md).
 
 ## Hồ sơ deploy đã ghi nhận ngày 16/10/2026
 

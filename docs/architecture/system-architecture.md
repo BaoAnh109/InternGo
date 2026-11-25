@@ -8,15 +8,15 @@ This is the v1 logical architecture derived from `docs/reference/InternGo_TaiLie
 
 ```mermaid
 flowchart LR
-  C[Flutter Android app\nCandidate / Recruiter / Admin] -->|HTTPS REST + Firebase ID token| API[Node.js / Express / TypeScript API]
-  C <-->|Socket.IO over TLS\nFirebase ID token| RT[Realtime gateway]
-  API --> DB[(PostgreSQL / Neon)]
+  C[Flutter Android app\nCandidate / Recruiter / Admin] -->|HTTPS REST + Firebase ID token| API[Node.js / Express API\nNorthflank Free]
+  C <-->|Socket.IO over TLS\nFirebase ID token| RT[Realtime gateway\nchat:message / read / recall]
+  API --> DB[(PostgreSQL / Supabase)]
   RT --> DB
   API --> AUTH[Firebase Authentication]
   WK --> FCM[Firebase Cloud Messaging]
-  API --> FS[Private Firebase Storage]
+  API --> FS[Private Supabase Storage\ninterngo-private]
   API --> MAIL[Brevo transactional email]
-  WK[Scheduler worker] --> DB
+  WK[Scheduler & Outbox worker\nin-process] --> DB
   WK --> API
 ```
 
@@ -27,9 +27,9 @@ flowchart LR
 | Flutter app | Android UX, local form validation, Firebase sign-in, REST and Socket.IO clients, FCM token registration | Client input is untrusted; UI visibility is never authorization. |
 | Firebase Authentication | Verify identity and manage password/reset completion and refresh-session revocation | Firebase ID tokens are verified server-side; Firebase UID maps to one PostgreSQL User. |
 | Express API | Authentication middleware, authorization, validation, business transactions, REST contract, private-file proxy | Sole policy enforcement point for client requests. |
-| Realtime gateway | Authenticated Socket.IO connections, user-scoped message delivery, ownership/access revalidation | Rechecks account state at connect and Conversation access before the client opens history. Rooms are server-owned User IDs, not client-selected Conversation IDs. |
-| PostgreSQL | Durable business records, histories, snapshots, permissions, outbox, idempotency and constraints | Source of truth for roles, account state and resource state. |
-| Firebase Storage | Private object storage for CVs, generated snapshots, evidence and images | No public-read objects; object paths are opaque and server-controlled. |
+| Realtime gateway | Authenticated Socket.IO connections (`websocket` + `polling`), user-scoped delivery (`chat:message`, `chat:message_updated`, `chat:read`), reply/recall/delete-for-me support | Rechecks account state at connect and Conversation access before opening history. Rooms are server-owned User IDs, not client-selected Conversation IDs. |
+| PostgreSQL | Durable business records, histories, snapshots, permissions, outbox, idempotency and constraints | Source of truth for roles, account state and resource state (hosted on Supabase). |
+| Supabase Storage | Private object storage (`interngo-private`) for CVs, generated snapshots, evidence and images | No public-read objects; object paths are opaque and server-controlled via `PrivateObjectStore`. |
 | File service | Bounded multipart parsing, signature validation, metadata transactions, current-relationship authorization, and backend streaming over `PrivateObjectStore` | Upload IDs and object paths are not access tokens; every read rechecks PostgreSQL. |
 | Snapshot renderer | PDFKit plus the bundled OFL Be Vietnam Pro font generates the electronic-profile PDF before immutable storage | The stored profile JSON and PDF bytes are captured once at Apply; later profile/CV edits do not alter them. |
 | Firebase Cloud Messaging | Push transport to registered devices | Push is best effort and contains no sensitive resource data. |
@@ -46,9 +46,9 @@ flowchart LR
 
 ## Deployment topology
 
-- One deployable API service exposes `/api/v1` and the Socket.IO endpoint.
-- A separately runnable worker shares the backend package and database; a PostgreSQL advisory lock prevents duplicate scheduler execution.
-- PostgreSQL is a managed Neon database. Production environment secrets are injected by the hosting platform, not committed.
+- One deployable API service on **Northflank** (Free tier `nf-compute-10`, Europe - West London) exposes `/api/v1` and the Socket.IO endpoint, with automatic CI/CD from `main`.
+- An in-process worker shares the backend process and database (`RUN_SCHEDULER=true`); a PostgreSQL advisory lock prevents duplicate scheduler/outbox execution.
+- PostgreSQL and private file storage (`interngo-private`) are hosted on **Supabase** (Free tier, `eu-west-2` London). Production environment secrets are injected by Northflank, not committed.
 - The Flutter artifact is an Android APK/AAB. A local development setup may run API, PostgreSQL-compatible local database, and Flutter independently.
 - Horizontal API replicas are supported only after session/revocation and Socket.IO fanout use shared durable state. Socket.IO adapter choice is a technical implementation concern and is documented separately before scale-out.
 
@@ -69,4 +69,4 @@ flowchart LR
 
 ## Source of truth
 
-Business state and permission truth: PostgreSQL. Identity proof and password credentials: Firebase Authentication. Files: private Firebase Storage. Delivery state: PostgreSQL outbox plus provider results. Flutter caches are disposable projections.
+Business state and permission truth: PostgreSQL (Supabase). Identity proof and password credentials: Firebase Authentication. Files: private Supabase Storage (`interngo-private`). Delivery state: PostgreSQL outbox plus provider results. Flutter caches are disposable projections.

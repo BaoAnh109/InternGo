@@ -1,12 +1,13 @@
 # Northflank deployment (API)
 
-## Trạng thái và điều kiện plan
+## Trạng thái hiện tại (Đã triển khai — Free tier)
 
-Northflank là đích chuyển riêng backend API/Socket.IO. PostgreSQL và private Storage tiếp tục ở Supabase; Firebase Auth/FCM và Brevo tiếp tục giữ nguyên. Project/service Northflank chưa được tạo hoặc xác minh, vì vậy Render vẫn là endpoint hiện tại.
+Northflank là host chính thức của backend API/Socket.IO (`interngo-api`). PostgreSQL và private Storage đặt tại **Supabase** (`eygzquplvajtwiiezilo`, region `eu-west-2` London); Firebase Auth/FCM (`interngo-c0ff3`) và Brevo (`no-reply@qizzone.site`) tiếp tục được giữ nguyên.
 
-Dashboard account ngày **23/11/2026** hiển thị Developer Sandbox đang hoạt động; các quota project/service miễn phí hiện không còn chỗ cho mục tiêu project Singapore riêng và service API. Dashboard quota là nguồn quyết định cho account này; trang giá/tài liệu công khai hiện có giới hạn project không thống nhất. Rà soát plan/quota của team trước khi tạo project.
-
-Pay as you go cho phép nhiều project/service và tính phí theo mức dùng, không có phí tháng cố định. Giá đang niêm yết cho `nf-compute-50` (0.5 vCPU, 1 GB RAM) là USD 12/tháng nếu chạy liên tục; build, egress và tài nguyên khác có thể làm tăng tổng. Billing threshold nhỏ nhất được tài liệu liệt kê là USD 50 và là mốc lập hóa đơn, không phải hard cap. Do đó không thể cam kết giữ mức tối đa USD 20/tháng nếu chuyển sang Pay as you go. **Chưa nâng plan, thêm phương thức thanh toán hoặc tạo tài nguyên tính phí cho đến khi người dùng xác nhận giới hạn chi tiêu.**
+- **Service:** `interngo-api` trên team `Cryzy's Team` → project `InternGo` (region `Europe - West (London)`).
+- **Gói & Tài nguyên:** Free tier (`nf-compute-10`, 0.1 shared vCPU / 256 MB RAM), **1 instance**.
+- **CI/CD:** Combined service kết nối GitHub `gibor06/HUIT_InterGo`, nhánh `main`, tự động build (`backend/Dockerfile`, context `.`) và deploy khi có commit mới lên `main`.
+- **Public endpoint:** `https://p01--interngo-api--mljgq86n9fcx.code.run/api` (port `10000`, health checks `/api/health` và `/api/v1/health/ready`).
 
 Tham khảo: [Northflank pricing](https://northflank.com/pricing), [billing thresholds](https://northflank.com/docs/v1/application/billing/billing-thresholds), [project region](https://northflank.com/docs/v1/application/getting-started/create-a-project).
 
