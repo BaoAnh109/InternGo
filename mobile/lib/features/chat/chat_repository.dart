@@ -66,7 +66,7 @@ class ChatRepository {
       idToken: token,
       body: {
         'text': text,
-        if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+        'replyToMessageId': ?replyToMessageId,
       },
       headers: {'Idempotency-Key': idempotencyKey},
     ),
@@ -84,7 +84,7 @@ class ChatRepository {
       idToken: token,
       body: {
         'text': text,
-        if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+        'replyToMessageId': ?replyToMessageId,
       },
       headers: {'Idempotency-Key': idempotencyKey},
     ),
