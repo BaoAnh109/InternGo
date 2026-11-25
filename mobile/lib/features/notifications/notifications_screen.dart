@@ -65,12 +65,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       .toList(growable: false);
 
   Future<void> _load() async {
-    if (mounted) setState(() => _loading = true);
+    if (mounted && _notifications.isEmpty) setState(() => _loading = true);
     try {
       final token = await _accountToken();
       final repository = ref.read(notificationsRepositoryProvider);
-      final notifications = await repository.notifications(token: token);
-      final preferences = await repository.preferences(token: token);
+      final results = await Future.wait([
+        repository.notifications(token: token),
+        repository.preferences(token: token),
+      ]);
+      final notifications = results[0] as List<NotificationModel>;
+      final preferences = results[1] as List<NotificationPreferenceModel>;
       if (!mounted) return;
       setState(() {
         _notifications = notifications;
@@ -124,14 +128,36 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
 
   Future<void> _openNotification(NotificationModel item) async {
     try {
-      final token = await _accountToken();
       if (!item.isRead) {
-        await ref
-            .read(notificationsRepositoryProvider)
-            .markRead(token: token, notificationId: item.id);
-        ref.invalidate(unreadNotificationCountProvider);
+        setState(() {
+          _notifications = _notifications
+              .map(
+                (n) => n.id == item.id
+                    ? NotificationModel(
+                        id: n.id,
+                        category: n.category,
+                        eventKey: n.eventKey,
+                        title: n.title,
+                        body: n.body,
+                        resourceType: n.resourceType,
+                        resourceId: n.resourceId,
+                        createdAt: n.createdAt,
+                        isRead: true,
+                      )
+                    : n,
+              )
+              .toList(growable: false);
+        });
+        unawaited(() async {
+          try {
+            final token = await _accountToken();
+            await ref
+                .read(notificationsRepositoryProvider)
+                .markRead(token: token, notificationId: item.id);
+            ref.invalidate(unreadNotificationCountProvider);
+          } catch (_) {}
+        }());
       }
-      await _load();
       if (!mounted) return;
       final role = ref.read(authSessionProvider).asData?.value?.role;
       final resourceId = item.resourceId;
@@ -166,13 +192,33 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 
   Future<void> _markAllRead() async {
+    final previous = _notifications;
+    setState(() {
+      _notifications = previous
+          .map(
+            (n) => n.isRead
+                ? n
+                : NotificationModel(
+                    id: n.id,
+                    category: n.category,
+                    eventKey: n.eventKey,
+                    title: n.title,
+                    body: n.body,
+                    resourceType: n.resourceType,
+                    resourceId: n.resourceId,
+                    createdAt: n.createdAt,
+                    isRead: true,
+                  ),
+          )
+          .toList(growable: false);
+    });
     try {
       final token = await _accountToken();
       await ref.read(notificationsRepositoryProvider).markAllRead(token: token);
       ref.invalidate(unreadNotificationCountProvider);
-      await _load();
     } catch (error) {
       if (!mounted) return;
+      setState(() => _notifications = previous);
       final message = error is ApiFailure
           ? error.message
           : 'Không thể đánh dấu tất cả đã đọc.';

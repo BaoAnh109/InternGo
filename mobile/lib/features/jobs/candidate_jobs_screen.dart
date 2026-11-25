@@ -41,6 +41,7 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   late _JobTab _tab;
   late Future<JobPageModel> _page;
   late final Future<Map<String, dynamic>> _browseCatalogs;
+  final Map<_JobTab, JobPageModel> _cachedPages = {};
   String? _industry;
   String? _industryLabel;
   String? _location;
@@ -69,12 +70,13 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   }
 
   Future<JobPageModel> _load() async {
+    final tab = _tab;
     final token = await _token();
     final repository = ref.read(jobsRepositoryProvider);
-    if (_tab != _JobTab.discover && token == null) {
+    if (tab != _JobTab.discover && token == null) {
       throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
     }
-    return switch (_tab) {
+    final page = await switch (tab) {
       _JobTab.discover => repository.browse(
         token: token,
         query: _searchController.text,
@@ -86,6 +88,8 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
       _JobTab.recommended => repository.recommendations(token: token!),
       _JobTab.saved => repository.saved(token: token!),
     };
+    _cachedPages[tab] = page;
+    return page;
   }
 
   void _reload() {
@@ -266,6 +270,7 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
         top: false,
         child: FutureBuilder<JobPageModel>(
           future: _page,
+          initialData: _cachedPages[_tab],
           builder: (context, snapshot) {
             final jobs = snapshot.data?.items ?? const <JobCardModel>[];
             return RefreshIndicator(
@@ -338,12 +343,13 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                       resultCount: snapshot.data?.total,
                     ),
                   ),
-                  if (snapshot.connectionState == ConnectionState.waiting)
+                  if (snapshot.connectionState == ConnectionState.waiting &&
+                      !snapshot.hasData)
                     const SliverFillRemaining(
                       hasScrollBody: false,
                       child: Center(child: CircularProgressIndicator()),
                     )
-                  else if (snapshot.hasError)
+                  else if (snapshot.hasError && !snapshot.hasData)
                     SliverFillRemaining(
                       hasScrollBody: false,
                       child: _LoadError(
@@ -356,7 +362,11 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                       hasScrollBody: false,
                       child: _EmptyJobs(tab: _tab, onRefresh: _reload),
                     )
-                  else
+                  else ...[
+                    if (snapshot.connectionState == ConnectionState.waiting)
+                      const SliverToBoxAdapter(
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       sliver: SliverList.separated(
@@ -371,6 +381,7 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                         ),
                       ),
                     ),
+                  ],
                   const SliverToBoxAdapter(child: SizedBox(height: 14)),
                 ],
               ),
