@@ -297,13 +297,21 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               idempotencyKey: pending.idempotencyKey,
             );
       if (!mounted) return;
+      final isFirstConversationMessage = _activeConversationId == null;
       setState(() {
         _pendingMessages.removeWhere(
           (item) => item.idempotencyKey == pending.idempotencyKey,
         );
+        if (isFirstConversationMessage) {
+          _activeConversationId = message.conversationId;
+        }
+        if (!_messages.any((item) => item.id == message.id)) {
+          _messages = [..._messages, message]
+            ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        }
       });
-      if (_activeConversationId == null) {
-        setState(() => _activeConversationId = message.conversationId);
+      _scrollToBottom();
+      if (isFirstConversationMessage) {
         final conversation = await repository.conversationById(
           token: token,
           conversationId: message.conversationId,
@@ -314,8 +322,6 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             .read(chatSocketServiceProvider)
             .authorizeConversation(conversation.id);
       }
-      _appendMessage(message);
-      _scrollToBottom();
     } catch (error) {
       if (!mounted) return;
       final index = _pendingMessages.indexWhere(
@@ -331,14 +337,6 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       }
       _showError(error);
     }
-  }
-
-  void _appendMessage(ChatMessageModel message) {
-    if (!mounted || _messages.any((item) => item.id == message.id)) return;
-    setState(() {
-      _messages = [..._messages, message]
-        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-    });
   }
 
   String _newIdempotencyKey() {
