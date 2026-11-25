@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -20,11 +22,27 @@ class ConversationListScreen extends ConsumerStatefulWidget {
 class _ConversationListScreenState
     extends ConsumerState<ConversationListScreen> {
   late Future<List<ConversationModel>> _conversations;
+  StreamSubscription<ChatMessageModel>? _messageSubscription;
+  StreamSubscription<void>? _connectedSubscription;
 
   @override
   void initState() {
     super.initState();
     _conversations = _load();
+    final socket = ref.read(chatSocketServiceProvider);
+    _messageSubscription = socket.messages.listen((_) {
+      if (mounted) unawaited(_refresh());
+    });
+    _connectedSubscription = socket.connected.listen((_) {
+      if (mounted) unawaited(_refresh());
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_messageSubscription?.cancel());
+    unawaited(_connectedSubscription?.cancel());
+    super.dispose();
   }
 
   Future<List<ConversationModel>> _load() async {

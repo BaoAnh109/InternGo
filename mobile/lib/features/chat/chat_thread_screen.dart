@@ -11,7 +11,6 @@ import '../auth/auth_providers.dart';
 import '../../app/theme.dart';
 import 'chat_models.dart';
 import 'chat_providers.dart';
-import 'chat_socket_service.dart';
 
 class ChatThreadScreen extends ConsumerStatefulWidget {
   const ChatThreadScreen({this.conversationId, this.jobId, super.key})
@@ -24,28 +23,85 @@ class ChatThreadScreen extends ConsumerStatefulWidget {
   ConsumerState<ChatThreadScreen> createState() => _ChatThreadScreenState();
 }
 
+class _PendingMessage {
+  const _PendingMessage({
+    required this.idempotencyKey,
+    required this.text,
+    required this.createdAt,
+    this.isFailed = false,
+    this.errorMessage,
+  });
+
+  final String idempotencyKey;
+  final String text;
+  final DateTime createdAt;
+  final bool isFailed;
+  final String? errorMessage;
+
+  _PendingMessage copyWith({bool? isFailed, String? errorMessage}) =>
+      _PendingMessage(
+        idempotencyKey: idempotencyKey,
+        text: text,
+        createdAt: createdAt,
+        isFailed: isFailed ?? this.isFailed,
+        errorMessage: errorMessage,
+      );
+}
+
 class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
   ConversationModel? _conversation;
   String? _activeConversationId;
   List<ChatMessageModel> _messages = const [];
-  String? _nextCursor;
-  String? _token;
+  final List<_PendingMessage> _pendingMessages = [];
   String? _currentUserId;
+  String? _nextCursor;
   String? _error;
   bool _loading = true;
   bool _loadingOlder = false;
-  bool _sending = false;
-  ChatSocketService? _socket;
+  bool _reconnecting = false;
   StreamSubscription<ChatMessageModel>? _messageSubscription;
   StreamSubscription<void>? _connectedSubscription;
   StreamSubscription<String>? _socketErrorSubscription;
+  StreamSubscription<bool>? _connectionStatusSubscription;
 
   @override
   void initState() {
     super.initState();
+    _attachSocketListeners();
     unawaited(_load());
+  }
+
+  Future<String> _requireToken() async {
+    final firebaseUser = await ref.read(firebaseUserProvider.future);
+    final token = await firebaseUser?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return token;
+  }
+
+  void _attachSocketListeners() {
+    final socket = ref.read(chatSocketServiceProvider);
+    _messageSubscription = socket.messages.listen(_onLiveMessage);
+    _connectedSubscription = socket.connected.listen((_) {
+      final conversationId = _activeConversationId;
+      if (conversationId != null) {
+        socket.authorizeConversation(conversationId);
+        unawaited(_refreshMessages(conversationId));
+      }
+    });
+    _connectionStatusSubscription = socket.connectionStatus.listen((connected) {
+      if (!mounted || _activeConversationId == null) return;
+      setState(() => _reconnecting = !connected);
+    });
+    _socketErrorSubscription = socket.errors.listen((code) {
+      if (!mounted) return;
+      if (code == 'ACCOUNT_LOCKED' || code == 'AUTHENTICATION_REQUIRED') {
+        setState(() => _error = 'Phiên kết nối đã hết hạn. Hãy đăng nhập lại.');
+      }
+    });
   }
 
   Future<void> _load() async {
@@ -54,10 +110,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       _error = null;
     });
     try {
-      final firebaseUser = await ref.read(firebaseUserProvider.future);
-      final token = await firebaseUser?.getIdToken();
+      final token = await _requireToken();
       final account = await ref.read(authSessionProvider.future);
-      if (token == null || token.isEmpty || account == null) {
+      if (account == null) {
         throw const ApiFailure(
           code: 'AUTHENTICATION_REQUIRED',
           statusCode: 401,
@@ -76,7 +131,6 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       if (conversation == null) {
         if (!mounted) return;
         setState(() {
-          _token = token;
           _currentUserId = account.id;
           _conversation = null;
           _activeConversationId = null;
@@ -93,7 +147,6 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       final messages = page.messages.reversed.toList(growable: false);
       if (!mounted) return;
       setState(() {
-        _token = token;
         _currentUserId = account.id;
         _conversation = conversation;
         _activeConversationId = conversation.id;
@@ -101,7 +154,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         _nextCursor = page.nextCursor;
         _loading = false;
       });
-      _connectSocket(token, conversation.id);
+      ref.read(chatSocketServiceProvider).authorizeConversation(conversation.id);
       if (messages.isNotEmpty) {
         await _markRead(messages.last.id);
         _scrollToBottom();
@@ -115,25 +168,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     }
   }
 
-  void _connectSocket(String token, String conversationId) {
-    _disposeSocket();
-    final socket = ChatSocketService();
-    _socket = socket;
-    _messageSubscription = socket.messages.listen(_onLiveMessage);
-    _connectedSubscription = socket.connected.listen((_) {
-      unawaited(_refreshMessages(token, conversationId));
-    });
-    _socketErrorSubscription = socket.errors.listen((code) {
-      if (!mounted) return;
-      if (code == 'ACCOUNT_LOCKED' || code == 'AUTHENTICATION_REQUIRED') {
-        setState(() => _error = 'Phiên kết nối đã hết hạn. Hãy đăng nhập lại.');
-      }
-    });
-    socket.connect(token: token, conversationId: conversationId);
-  }
-
-  Future<void> _refreshMessages(String token, String conversationId) async {
+  Future<void> _refreshMessages(String conversationId) async {
     try {
+      final token = await _requireToken();
       final page = await ref
           .read(chatRepositoryProvider)
           .messages(token: token, conversationId: conversationId);
@@ -168,9 +205,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Future<void> _markRead(String messageId) async {
     final conversation = _conversation;
-    final token = _token;
-    if (conversation == null || token == null) return;
+    if (conversation == null) return;
     try {
+      final token = await _requireToken();
       await ref
           .read(chatRepositoryProvider)
           .markRead(
@@ -185,16 +222,13 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Future<void> _loadOlder() async {
     final conversation = _conversation;
-    final token = _token;
     final cursor = _nextCursor;
-    if (conversation == null ||
-        token == null ||
-        cursor == null ||
-        _loadingOlder) {
+    if (conversation == null || cursor == null || _loadingOlder) {
       return;
     }
     setState(() => _loadingOlder = true);
     try {
+      final token = await _requireToken();
       final page = await ref
           .read(chatRepositoryProvider)
           .messages(
@@ -217,47 +251,85 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
 
   Future<void> _send() async {
     final text = _textController.text.trim();
-    if (_sending || text.isEmpty || _conversation?.isReadOnly == true) return;
-    final token = _token;
-    if (token == null) return;
+    if (text.isEmpty || _conversation?.isReadOnly == true) return;
+    final pending = _PendingMessage(
+      idempotencyKey: _newIdempotencyKey(),
+      text: text,
+      createdAt: DateTime.now(),
+    );
+    _textController.clear();
     setState(() {
-      _sending = true;
+      _pendingMessages.add(pending);
       _error = null;
     });
+    _scrollToBottom();
+    await _deliverPending(pending);
+  }
+
+  Future<void> _retryPending(_PendingMessage pending) async {
+    final index = _pendingMessages.indexWhere(
+      (item) => item.idempotencyKey == pending.idempotencyKey,
+    );
+    if (index == -1) return;
+    final retrying = pending.copyWith(isFailed: false, errorMessage: null);
+    setState(() {
+      _pendingMessages[index] = retrying;
+      _error = null;
+    });
+    await _deliverPending(retrying);
+  }
+
+  Future<void> _deliverPending(_PendingMessage pending) async {
     try {
+      final token = await _requireToken();
       final repository = ref.read(chatRepositoryProvider);
       final message = _activeConversationId == null
           ? await repository.sendToJob(
               token: token,
               jobId: widget.jobId!,
-              text: text,
-              idempotencyKey: _newIdempotencyKey(),
+              text: pending.text,
+              idempotencyKey: pending.idempotencyKey,
             )
           : await repository.sendToConversation(
               token: token,
               conversationId: _activeConversationId!,
-              text: text,
-              idempotencyKey: _newIdempotencyKey(),
+              text: pending.text,
+              idempotencyKey: pending.idempotencyKey,
             );
+      if (!mounted) return;
+      setState(() {
+        _pendingMessages.removeWhere(
+          (item) => item.idempotencyKey == pending.idempotencyKey,
+        );
+      });
       if (_activeConversationId == null) {
-        if (mounted) {
-          setState(() => _activeConversationId = message.conversationId);
-        }
+        setState(() => _activeConversationId = message.conversationId);
         final conversation = await repository.conversationById(
           token: token,
           conversationId: message.conversationId,
         );
         if (!mounted) return;
         setState(() => _conversation = conversation);
-        _connectSocket(token, conversation.id);
+        ref
+            .read(chatSocketServiceProvider)
+            .authorizeConversation(conversation.id);
       }
       _appendMessage(message);
-      _textController.clear();
       _scrollToBottom();
     } catch (error) {
+      if (!mounted) return;
+      final index = _pendingMessages.indexWhere(
+        (item) => item.idempotencyKey == pending.idempotencyKey,
+      );
+      if (index != -1) {
+        setState(() {
+          _pendingMessages[index] = _pendingMessages[index].copyWith(
+            isFailed: true,
+            errorMessage: _errorMessage(error),
+          );
+        });
+      }
       _showError(error);
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -301,18 +373,12 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       ? error.message
       : 'Không thể tải hoặc gửi tin nhắn. Vui lòng thử lại.';
 
-  void _disposeSocket() {
+  @override
+  void dispose() {
     unawaited(_messageSubscription?.cancel());
     unawaited(_connectedSubscription?.cancel());
     unawaited(_socketErrorSubscription?.cancel());
-    final socket = _socket;
-    _socket = null;
-    if (socket != null) unawaited(socket.dispose());
-  }
-
-  @override
-  void dispose() {
-    _disposeSocket();
+    unawaited(_connectionStatusSubscription?.cancel());
     _textController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -327,6 +393,11 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         ? _conversation!.companyName
         : _conversation!.candidateName;
     final readOnly = _conversation?.isReadOnly ?? false;
+    final showEmpty = _messages.isEmpty && _pendingMessages.isEmpty;
+    final headerCount = _nextCursor == null ? 0 : 1;
+    final totalItems =
+        headerCount + _messages.length + _pendingMessages.length;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -350,6 +421,16 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               content: Text('Cuộc trò chuyện đã chuyển sang chế độ chỉ xem.'),
               actions: [SizedBox.shrink()],
             ),
+          if (_reconnecting && !readOnly)
+            Container(
+              width: double.infinity,
+              color: const Color(0xFFFFF7E6),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: const Text(
+                'Đang kết nối lại realtime…',
+                style: TextStyle(fontSize: 12, color: Color(0xFF8C5800)),
+              ),
+            ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -361,12 +442,12 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
-                : _messages.isEmpty
+                : showEmpty
                 ? const _EmptyThread()
                 : ListView.builder(
                     controller: _scrollController,
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-                    itemCount: _messages.length + (_nextCursor == null ? 0 : 1),
+                    itemCount: totalItems,
                     itemBuilder: (context, index) {
                       if (_nextCursor != null && index == 0) {
                         return Center(
@@ -380,11 +461,18 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                           ),
                         );
                       }
-                      final messageIndex =
-                          index - (_nextCursor == null ? 0 : 1);
-                      final message = _messages[messageIndex];
-                      final isMine = message.senderUserId == _currentUserId;
-                      return _MessageBubble(message: message, isMine: isMine);
+                      final offset = index - headerCount;
+                      if (offset < _messages.length) {
+                        final message = _messages[offset];
+                        final isMine = message.senderUserId == _currentUserId;
+                        return _MessageBubble(message: message, isMine: isMine);
+                      }
+                      final pending =
+                          _pendingMessages[offset - _messages.length];
+                      return _PendingBubble(
+                        pending: pending,
+                        onRetry: () => _retryPending(pending),
+                      );
                     },
                   ),
           ),
@@ -402,7 +490,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                   Expanded(
                     child: TextField(
                       controller: _textController,
-                      enabled: !readOnly && !_sending,
+                      enabled: !readOnly,
                       minLines: 1,
                       maxLines: 4,
                       textInputAction: TextInputAction.newline,
@@ -422,13 +510,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     tooltip: 'Gửi tin nhắn',
-                    onPressed: readOnly || _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
+                    onPressed: readOnly ? null : _send,
+                    icon: const Icon(Icons.send_rounded),
                   ),
                 ],
               ),
@@ -515,6 +598,70 @@ class _MessageBubble extends StatelessWidget {
                     : InternGoTheme.secondaryText,
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PendingBubble extends StatelessWidget {
+  const _PendingBubble({required this.pending, required this.onRetry});
+
+  final _PendingMessage pending;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 320),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: pending.isFailed
+              ? const Color(0xFFFEE4E2)
+              : InternGoTheme.primary.withValues(alpha: 0.72),
+          borderRadius: const BorderRadius.only(
+            topLeft: Radius.circular(16),
+            topRight: Radius.circular(16),
+            bottomLeft: Radius.circular(16),
+            bottomRight: Radius.circular(4),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                pending.text,
+                style: TextStyle(
+                  color: pending.isFailed
+                      ? const Color(0xFF912018)
+                      : Colors.white,
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            if (pending.isFailed)
+              GestureDetector(
+                onTap: onRetry,
+                child: const Text(
+                  'Gửi thất bại · Chạm để thử lại',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFFB42318),
+                  ),
+                ),
+              )
+            else
+              const Text(
+                'Đang gửi…',
+                style: TextStyle(fontSize: 11, color: Color(0xFFD6E4FF)),
+              ),
           ],
         ),
       ),

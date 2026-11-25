@@ -1,6 +1,6 @@
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../generated/prisma/client.js';
 import { allowRoles, createAccountMiddleware, createIdentityMiddleware } from '../auth/identity-middleware.js';
 import type { FirebaseTokenVerifier } from '../auth/types.js';
 import type { ConfiguredCatalogs } from '../config/env.js';
@@ -168,6 +168,43 @@ async function getUnreadCount(prisma: PrismaClient, conversationId: string, user
       } : {}),
     },
   });
+}
+
+async function getUnreadCounts(
+  prisma: PrismaClient,
+  conversationIds: string[],
+  userId: string,
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (conversationIds.length === 0) return counts;
+  if (typeof prisma.$queryRaw !== 'function') {
+    const entries = await Promise.all(
+      conversationIds.map(async (id) => [id, await getUnreadCount(prisma, id, userId)] as const),
+    );
+    return new Map(entries);
+  }
+  const rows = await prisma.$queryRaw<Array<{ conversationId: string; unreadCount: number }>>`
+    SELECT
+      m.conversation_id::text AS "conversationId",
+      COUNT(*)::int AS "unreadCount"
+    FROM chat_messages m
+    LEFT JOIN conversation_read_states rs
+      ON rs.conversation_id = m.conversation_id AND rs.user_id = ${userId}::uuid
+    LEFT JOIN chat_messages marker
+      ON marker.id = rs.last_read_message_id
+    WHERE m.conversation_id IN (${Prisma.join(conversationIds.map((id) => Prisma.sql`${id}::uuid`))})
+      AND m.sender_user_id <> ${userId}::uuid
+      AND (
+        marker.id IS NULL
+        OR m.created_at > marker.created_at
+        OR (m.created_at = marker.created_at AND m.id > marker.id)
+      )
+    GROUP BY m.conversation_id
+  `;
+  for (const row of rows) {
+    counts.set(row.conversationId, Number(row.unreadCount));
+  }
+  return counts;
 }
 
 async function lockCandidateJobPair(
@@ -342,11 +379,16 @@ export function createChatRouter(options: ChatRouterOptions): Router {
       options.prisma.conversation.count({ where }),
     ]);
     const now = (options.now ?? (() => new Date()))();
-    const data = await Promise.all(conversations.map(async (conversation) => mapConversation(
+    const unreadCounts = await getUnreadCounts(
+      options.prisma,
+      conversations.map((conversation) => conversation.id),
+      user.id,
+    );
+    const data = conversations.map((conversation) => mapConversation(
       conversation,
       now,
-      await getUnreadCount(options.prisma!, conversation.id, user.id),
-    )));
+      unreadCounts.get(conversation.id) ?? 0,
+    ));
     response.json({
       success: true,
       data,
