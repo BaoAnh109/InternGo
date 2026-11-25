@@ -42,9 +42,9 @@ flowchart LR
 | Email OTP | Brevo HTTP API, yêu cầu sender đã xác minh |
 | Tác vụ nền | Scheduler trong process API với `RUN_SCHEDULER=true` |
 
-**API base dùng chung:** `https://interngo-development.onrender.com/api`.
+**API base dùng chung:** `https://p01--interngo-api--mljgq86n9fcx.code.run/api`.
 
-**Đích chuyển đổi (chưa triển khai):** chỉ chuyển API/Socket.IO sang Northflank tại Asia Southeast; PostgreSQL và private Storage vẫn ở Supabase. Giữ Render làm endpoint hiện tại cho tới khi Northflank được tạo, readiness được xác minh và bản mobile mới được phát hành. Xem [hướng dẫn Northflank](deployment/northflank.md).
+**Host hiện tại:** Backend API/Socket.IO chạy trên Northflank (Free tier `nf-compute-10`, region Europe - West London); PostgreSQL và private Storage ở Supabase. Xem [hướng dẫn Northflank](deployment/northflank.md).
 
 Nhánh `main` là nguồn phát hành production theo quy ước của dự án. Render hiện dùng gói Free và chấp nhận server ngủ/cold start. Khi Render ngủ, tác vụ nền cũng tạm dừng; chúng chạy lại khi dịch vụ thức. App đặt thời gian chờ nhận phản hồi API lên 90 giây. Chưa có cam kết uptime 24/7.
 
@@ -267,7 +267,7 @@ Admin đầu tiên được cấp bằng script `db:bootstrap-admin` sau khi xá
 Từ máy có Node.js:
 
 ```powershell
-node scripts/verify-cloud.mjs https://interngo-development.onrender.com/api
+node scripts/verify-cloud.mjs https://p01--interngo-api--mljgq86n9fcx.code.run/api
 ```
 
 Script chỉ đọc và kiểm tra hợp đồng phản hồi của bốn endpoint:
