@@ -28,6 +28,7 @@ class _PendingMessage {
     required this.idempotencyKey,
     required this.text,
     required this.createdAt,
+    this.replyTo,
     this.isFailed = false,
     this.errorMessage,
   });
@@ -35,6 +36,7 @@ class _PendingMessage {
   final String idempotencyKey;
   final String text;
   final DateTime createdAt;
+  final ChatMessageReplyModel? replyTo;
   final bool isFailed;
   final String? errorMessage;
 
@@ -43,6 +45,7 @@ class _PendingMessage {
         idempotencyKey: idempotencyKey,
         text: text,
         createdAt: createdAt,
+        replyTo: replyTo,
         isFailed: isFailed ?? this.isFailed,
         errorMessage: errorMessage,
       );
@@ -51,10 +54,14 @@ class _PendingMessage {
 class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
+  final _inputFocusNode = FocusNode();
   ConversationModel? _conversation;
   String? _activeConversationId;
   List<ChatMessageModel> _messages = const [];
   final List<_PendingMessage> _pendingMessages = [];
+  ChatMessageModel? _replyingTo;
+  String? _peerLastReadMessageId;
+  DateTime? _peerLastReadAt;
   String? _currentUserId;
   String? _nextCursor;
   String? _error;
@@ -62,6 +69,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   bool _loadingOlder = false;
   bool _reconnecting = false;
   StreamSubscription<ChatMessageModel>? _messageSubscription;
+  StreamSubscription<ChatMessageModel>? _messageUpdateSubscription;
+  StreamSubscription<ChatReadReceipt>? _readReceiptSubscription;
   StreamSubscription<void>? _connectedSubscription;
   StreamSubscription<String>? _socketErrorSubscription;
   StreamSubscription<bool>? _connectionStatusSubscription;
@@ -85,6 +94,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   void _attachSocketListeners() {
     final socket = ref.read(chatSocketServiceProvider);
     _messageSubscription = socket.messages.listen(_onLiveMessage);
+    _messageUpdateSubscription = socket.messageUpdates.listen(_onMessageUpdated);
+    _readReceiptSubscription = socket.readReceipts.listen(_onReadReceipt);
     _connectedSubscription = socket.connected.listen((_) {
       final conversationId = _activeConversationId;
       if (conversationId != null) {
@@ -134,6 +145,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
           _currentUserId = account.id;
           _conversation = null;
           _activeConversationId = null;
+          _peerLastReadMessageId = null;
+          _peerLastReadAt = null;
           _messages = const [];
           _nextCursor = null;
           _loading = false;
@@ -150,6 +163,8 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
         _currentUserId = account.id;
         _conversation = conversation;
         _activeConversationId = conversation.id;
+        _peerLastReadMessageId = conversation.peerLastReadMessageId;
+        _peerLastReadAt = conversation.peerLastReadAt;
         _messages = messages;
         _nextCursor = page.nextCursor;
         _loading = false;
@@ -171,15 +186,27 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   Future<void> _refreshMessages(String conversationId) async {
     try {
       final token = await _requireToken();
-      final page = await ref
-          .read(chatRepositoryProvider)
-          .messages(token: token, conversationId: conversationId);
+      final repository = ref.read(chatRepositoryProvider);
+      final page = await repository.messages(
+        token: token,
+        conversationId: conversationId,
+      );
+      final conversation = await repository.conversationById(
+        token: token,
+        conversationId: conversationId,
+      );
       if (!mounted) return;
-      final merged = <String, ChatMessageModel>{
+      final byId = <String, ChatMessageModel>{
         for (final message in _messages) message.id: message,
         for (final message in page.messages) message.id: message,
-      }.values.toList()..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+      };
+      final merged = byId.values.toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
       setState(() {
+        _conversation = conversation;
+        _peerLastReadMessageId =
+            conversation.peerLastReadMessageId ?? _peerLastReadMessageId;
+        _peerLastReadAt = conversation.peerLastReadAt ?? _peerLastReadAt;
         _messages = merged;
         _nextCursor = page.nextCursor;
       });
@@ -201,6 +228,29 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       unawaited(_markRead(message.id));
     }
     _scrollToBottom();
+  }
+
+  void _onMessageUpdated(ChatMessageModel updated) {
+    if (!mounted || updated.conversationId != _conversation?.id) return;
+    final index = _messages.indexWhere((item) => item.id == updated.id);
+    if (index == -1) return;
+    setState(() {
+      final next = [..._messages];
+      next[index] = updated;
+      _messages = next;
+    });
+  }
+
+  void _onReadReceipt(ChatReadReceipt receipt) {
+    if (!mounted ||
+        receipt.conversationId != _conversation?.id ||
+        receipt.readerUserId == _currentUserId) {
+      return;
+    }
+    setState(() {
+      _peerLastReadMessageId = receipt.lastReadMessageId;
+      _peerLastReadAt = receipt.lastReadAt;
+    });
   }
 
   Future<void> _markRead(String messageId) async {
@@ -249,17 +299,33 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     }
   }
 
+  void _startReply(ChatMessageModel message) {
+    if (message.isRecalled || (_conversation?.isReadOnly ?? false)) return;
+    setState(() => _replyingTo = message);
+    _inputFocusNode.requestFocus();
+  }
+
   Future<void> _send() async {
     final text = _textController.text.trim();
     if (text.isEmpty || _conversation?.isReadOnly == true) return;
+    final replying = _replyingTo;
     final pending = _PendingMessage(
       idempotencyKey: _newIdempotencyKey(),
       text: text,
       createdAt: DateTime.now(),
+      replyTo: replying == null
+          ? null
+          : ChatMessageReplyModel(
+              id: replying.id,
+              senderUserId: replying.senderUserId,
+              text: replying.text,
+              isRecalled: replying.isRecalled,
+            ),
     );
     _textController.clear();
     setState(() {
       _pendingMessages.add(pending);
+      _replyingTo = null;
       _error = null;
     });
     _scrollToBottom();
@@ -289,12 +355,14 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
               jobId: widget.jobId!,
               text: pending.text,
               idempotencyKey: pending.idempotencyKey,
+              replyToMessageId: pending.replyTo?.id,
             )
           : await repository.sendToConversation(
               token: token,
               conversationId: _activeConversationId!,
               text: pending.text,
               idempotencyKey: pending.idempotencyKey,
+              replyToMessageId: pending.replyTo?.id,
             );
       if (!mounted) return;
       final isFirstConversationMessage = _activeConversationId == null;
@@ -339,6 +407,113 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     }
   }
 
+  Future<void> _recallMessage(ChatMessageModel message) async {
+    final conversationId = _activeConversationId;
+    if (conversationId == null) return;
+    try {
+      final token = await _requireToken();
+      final updated = await ref
+          .read(chatRepositoryProvider)
+          .recallMessage(
+            token: token,
+            conversationId: conversationId,
+            messageId: message.id,
+          );
+      _onMessageUpdated(updated);
+    } catch (error) {
+      _showError(error);
+    }
+  }
+
+  Future<void> _deleteMessageForMe(ChatMessageModel message) async {
+    final conversationId = _activeConversationId;
+    if (conversationId == null) return;
+    final previous = _messages;
+    setState(() {
+      _messages = _messages.where((item) => item.id != message.id).toList();
+    });
+    try {
+      final token = await _requireToken();
+      await ref
+          .read(chatRepositoryProvider)
+          .deleteMessageForMe(
+            token: token,
+            conversationId: conversationId,
+            messageId: message.id,
+          );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _messages = previous);
+      _showError(error);
+    }
+  }
+
+  void _showMessageActions(ChatMessageModel message, bool isMine) {
+    final readOnly = _conversation?.isReadOnly ?? false;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!message.isRecalled && !readOnly)
+              ListTile(
+                leading: const Icon(Icons.reply_rounded),
+                title: const Text('Trả lời'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _startReply(message);
+                },
+              ),
+            if (isMine && !message.isRecalled && !readOnly)
+              ListTile(
+                leading: const Icon(Icons.undo_rounded),
+                title: const Text('Thu hồi tin nhắn'),
+                subtitle: const Text('Thu hồi cho cả hai phía'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  unawaited(_recallMessage(message));
+                },
+              ),
+            ListTile(
+              leading: Icon(
+                Icons.delete_outline_rounded,
+                color: Theme.of(sheetContext).colorScheme.error,
+              ),
+              title: Text(
+                'Xoá ở phía tôi',
+                style: TextStyle(
+                  color: Theme.of(sheetContext).colorScheme.error,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                unawaited(_deleteMessageForMe(message));
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _isMessageSeenByPeer(ChatMessageModel message) {
+    if (_peerLastReadMessageId == message.id) return true;
+    final seenAt = _peerLastReadAt;
+    if (seenAt == null) return false;
+    return !message.createdAt.isAfter(seenAt);
+  }
+
+  String _senderLabel(String senderUserId) {
+    if (senderUserId == _currentUserId) return 'Bạn';
+    final conversation = _conversation;
+    if (conversation == null) return 'Đối phương';
+    return senderUserId == conversation.candidateUserId
+        ? conversation.candidateName
+        : conversation.companyName;
+  }
+
   String _newIdempotencyKey() {
     const characters = 'abcdefghijklmnopqrstuvwxyz0123456789';
     final random = Random.secure();
@@ -374,11 +549,14 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
   @override
   void dispose() {
     unawaited(_messageSubscription?.cancel());
+    unawaited(_messageUpdateSubscription?.cancel());
+    unawaited(_readReceiptSubscription?.cancel());
     unawaited(_connectedSubscription?.cancel());
     unawaited(_socketErrorSubscription?.cancel());
     unawaited(_connectionStatusSubscription?.cancel());
     _textController.dispose();
     _scrollController.dispose();
+    _inputFocusNode.dispose();
     super.dispose();
   }
 
@@ -395,6 +573,16 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     final headerCount = _nextCursor == null ? 0 : 1;
     final totalItems =
         headerCount + _messages.length + _pendingMessages.length;
+
+    String? latestMyMessageId;
+    if (_pendingMessages.isEmpty) {
+      for (var i = _messages.length - 1; i >= 0; i--) {
+        if (_messages[i].senderUserId == _currentUserId) {
+          latestMyMessageId = _messages[i].id;
+          break;
+        }
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -463,12 +651,58 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                       if (offset < _messages.length) {
                         final message = _messages[offset];
                         final isMine = message.senderUserId == _currentUserId;
-                        return _MessageBubble(message: message, isMine: isMine);
+                        final statusText = isMine &&
+                                message.id == latestMyMessageId
+                            ? (_isMessageSeenByPeer(message)
+                                  ? 'Đã xem'
+                                  : 'Đã gửi')
+                            : null;
+                        final bubble = _MessageBubble(
+                          message: message,
+                          isMine: isMine,
+                          statusText: statusText,
+                          replySenderName: message.replyTo == null
+                              ? null
+                              : _senderLabel(message.replyTo!.senderUserId),
+                          onLongPress: () =>
+                              _showMessageActions(message, isMine),
+                        );
+                        if (message.isRecalled || readOnly) return bubble;
+                        return Dismissible(
+                          key: ValueKey('swipe-${message.id}'),
+                          direction: isMine
+                              ? DismissDirection.endToStart
+                              : DismissDirection.startToEnd,
+                          dismissThresholds: const {
+                            DismissDirection.startToEnd: 0.2,
+                            DismissDirection.endToStart: 0.2,
+                          },
+                          confirmDismiss: (_) async {
+                            _startReply(message);
+                            return false;
+                          },
+                          background: Align(
+                            alignment: isMine
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 16),
+                              child: Icon(
+                                Icons.reply_rounded,
+                                color: InternGoTheme.primary,
+                              ),
+                            ),
+                          ),
+                          child: bubble,
+                        );
                       }
                       final pending =
                           _pendingMessages[offset - _messages.length];
                       return _PendingBubble(
                         pending: pending,
+                        replySenderName: pending.replyTo == null
+                            ? null
+                            : _senderLabel(pending.replyTo!.senderUserId),
                         onRetry: () => _retryPending(pending),
                       );
                     },
@@ -477,39 +711,98 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
           SafeArea(
             top: false,
             child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 border: Border(top: BorderSide(color: Color(0xFFE4E7EC))),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _textController,
-                      enabled: !readOnly,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.newline,
-                      decoration: InputDecoration(
-                        hintText: readOnly
-                            ? 'Chỉ xem lịch sử'
-                            : 'Nhập tin nhắn…',
-                        filled: true,
-                        fillColor: InternGoTheme.background,
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(18),
-                          borderSide: BorderSide.none,
+                  if (_replyingTo != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: InternGoTheme.background,
+                        borderRadius: BorderRadius.circular(12),
+                        border: const Border(
+                          left: BorderSide(
+                            color: InternGoTheme.primary,
+                            width: 3,
+                          ),
                         ),
                       ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Đang trả lời ${_senderLabel(_replyingTo!.senderUserId)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: InternGoTheme.primary,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _replyingTo!.text,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: InternGoTheme.secondaryText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Huỷ trả lời',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => setState(() => _replyingTo = null),
+                            icon: const Icon(Icons.close, size: 18),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    tooltip: 'Gửi tin nhắn',
-                    onPressed: readOnly ? null : _send,
-                    icon: const Icon(Icons.send_rounded),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _textController,
+                          focusNode: _inputFocusNode,
+                          enabled: !readOnly,
+                          minLines: 1,
+                          maxLines: 4,
+                          textInputAction: TextInputAction.newline,
+                          decoration: InputDecoration(
+                            hintText: readOnly
+                                ? 'Chỉ xem lịch sử'
+                                : 'Nhập tin nhắn…',
+                            filled: true,
+                            fillColor: InternGoTheme.background,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(18),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.filled(
+                        tooltip: 'Gửi tin nhắn',
+                        onPressed: readOnly ? null : _send,
+                        icon: const Icon(Icons.send_rounded),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -549,64 +842,167 @@ class _EmptyThread extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, required this.isMine});
+  const _MessageBubble({
+    required this.message,
+    required this.isMine,
+    this.statusText,
+    this.replySenderName,
+    this.onLongPress,
+  });
 
   final ChatMessageModel message;
   final bool isMine;
+  final String? statusText;
+  final String? replySenderName;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
     final local = message.createdAt.toLocal();
     final time =
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final isRecalled = message.isRecalled;
     return Align(
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 320),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: isMine ? InternGoTheme.primary : Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isMine ? 16 : 4),
-            bottomRight: Radius.circular(isMine ? 4 : 16),
+      child: Column(
+        crossAxisAlignment: isMine
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onLongPress: onLongPress,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 320),
+              margin: EdgeInsets.only(bottom: statusText == null ? 10 : 3),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isRecalled
+                    ? (isMine
+                          ? InternGoTheme.primary.withValues(alpha: 0.12)
+                          : const Color(0xFFF2F4F7))
+                    : (isMine ? InternGoTheme.primary : Colors.white),
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(16),
+                  topRight: const Radius.circular(16),
+                  bottomLeft: Radius.circular(isMine ? 16 : 4),
+                  bottomRight: Radius.circular(isMine ? 4 : 16),
+                ),
+                border: isRecalled || !isMine
+                    ? Border.all(color: InternGoTheme.border)
+                    : null,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (!isRecalled && message.replyTo != null)
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isMine
+                            ? Colors.white.withValues(alpha: 0.16)
+                            : InternGoTheme.background,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border(
+                          left: BorderSide(
+                            color: isMine
+                                ? Colors.white70
+                                : InternGoTheme.primary,
+                            width: 3,
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            replySenderName ?? '',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isMine
+                                  ? Colors.white
+                                  : InternGoTheme.primary,
+                            ),
+                          ),
+                          Text(
+                            message.replyTo!.isRecalled
+                                ? 'Tin nhắn đã được thu hồi'
+                                : message.replyTo!.text,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontStyle: message.replyTo!.isRecalled
+                                  ? FontStyle.italic
+                                  : FontStyle.normal,
+                              color: isMine
+                                  ? const Color(0xFFE6EEFF)
+                                  : InternGoTheme.secondaryText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      isRecalled ? 'Tin nhắn đã được thu hồi' : message.text,
+                      style: TextStyle(
+                        fontStyle: isRecalled
+                            ? FontStyle.italic
+                            : FontStyle.normal,
+                        color: isRecalled
+                            ? InternGoTheme.secondaryText
+                            : (isMine ? Colors.white : InternGoTheme.text),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    time,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: isRecalled
+                          ? InternGoTheme.secondaryText
+                          : (isMine
+                                ? const Color(0xFFD6E4FF)
+                                : InternGoTheme.secondaryText),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          border: isMine ? null : Border.all(color: InternGoTheme.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Align(
-              alignment: Alignment.centerLeft,
+          if (statusText != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10, right: 4),
               child: Text(
-                message.text,
-                style: TextStyle(
-                  color: isMine ? Colors.white : InternGoTheme.text,
+                statusText!,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: InternGoTheme.secondaryText,
                 ),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              time,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: isMine
-                    ? const Color(0xFFD6E4FF)
-                    : InternGoTheme.secondaryText,
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
 }
 
 class _PendingBubble extends StatelessWidget {
-  const _PendingBubble({required this.pending, required this.onRetry});
+  const _PendingBubble({
+    required this.pending,
+    this.replySenderName,
+    required this.onRetry,
+  });
 
   final _PendingMessage pending;
+  final String? replySenderName;
   final VoidCallback onRetry;
 
   @override
@@ -631,6 +1027,25 @@ class _PendingBubble extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            if (pending.replyTo != null)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '${replySenderName ?? ''}: ${pending.replyTo!.text}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                ),
+              ),
             Align(
               alignment: Alignment.centerLeft,
               child: Text(

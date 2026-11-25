@@ -27,8 +27,12 @@ const ConversationInclude = {
 
 type ConversationWithAccess = Prisma.ConversationGetPayload<{ include: typeof ConversationInclude }>;
 type MessageWithConversation = Prisma.ChatMessageGetPayload<{
-  include: { conversation: { select: { id: true, jobId: true } } };
-}>;
+  include: {
+    conversation: { select: { id: true, jobId: true } };
+  };
+}> & {
+  replyToMessage?: { id: string; senderUserId: string; body: string; recalledAt?: Date | null } | null;
+};
 
 const PageQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -40,7 +44,10 @@ const MessageQuery = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 }).strict();
 
-const MessageInput = z.object({ text: z.string().trim().min(1).max(4000) }).strict();
+const MessageInput = z.object({
+  text: z.string().trim().min(1).max(4000),
+  replyToMessageId: z.uuid().optional(),
+}).strict();
 const ReadInput = z.object({ lastReadMessageId: z.uuid() }).strict();
 const IdempotencyKey = z.string().trim().min(16).max(128);
 const terminalApplicationStatuses = new Set(['HIRED', 'REJECTED', 'WITHDRAWN']);
@@ -52,6 +59,18 @@ export interface ChatRouterOptions {
   catalogs: ConfiguredCatalogs;
   now?: () => Date;
   publishMessage?: (conversationId: string, message: ChatMessageView, recipientUserId: string) => void | Promise<void>;
+  publishMessageUpdate?: (conversationId: string, message: ChatMessageView, recipientUserId: string) => void | Promise<void>;
+  publishReadReceipt?: (
+    receipt: { conversationId: string; readerUserId: string; lastReadMessageId: string; lastReadAt: Date },
+    recipientUserId: string,
+  ) => void | Promise<void>;
+}
+
+export interface ChatMessageReplyView {
+  id: string;
+  senderUserId: string;
+  text: string;
+  isRecalled: boolean;
 }
 
 export interface ChatMessageView {
@@ -59,6 +78,10 @@ export interface ChatMessageView {
   conversationId: string;
   senderUserId: string;
   text: string;
+  isRecalled: boolean;
+  recalledAt: Date | null;
+  replyToMessageId: string | null;
+  replyTo: ChatMessageReplyView | null;
   createdAt: Date;
 }
 
@@ -95,7 +118,12 @@ function isReadOnly(conversation: ConversationWithAccess, now: Date): boolean {
     (conversation.application !== null && terminalApplicationStatuses.has(conversation.application.status));
 }
 
-function mapConversation(conversation: ConversationWithAccess, now: Date, unreadCount = 0) {
+function mapConversation(
+  conversation: ConversationWithAccess,
+  now: Date,
+  unreadCount = 0,
+  peerReadState?: { lastReadMessageId: string | null; lastReadAt: Date | null } | null,
+) {
   return {
     id: conversation.id,
     candidateUserId: conversation.candidateUserId,
@@ -107,17 +135,60 @@ function mapConversation(conversation: ConversationWithAccess, now: Date, unread
     candidateName: conversation.candidate.displayName,
     isReadOnly: isReadOnly(conversation, now),
     unreadCount,
+    ...(peerReadState ? {
+      peerLastReadMessageId: peerReadState.lastReadMessageId,
+      peerLastReadAt: peerReadState.lastReadAt,
+    } : {}),
   };
 }
 
-function mapMessage(message: { id: string; conversationId: string; senderUserId: string; body: string; createdAt: Date }): ChatMessageView {
+const ReplyToSelect = {
+  select: { id: true, senderUserId: true, body: true, recalledAt: true },
+} as const;
+
+function mapMessage(message: {
+  id: string;
+  conversationId: string;
+  senderUserId: string;
+  body: string;
+  recalledAt?: Date | null;
+  replyToMessageId?: string | null;
+  replyToMessage?: { id: string; senderUserId: string; body: string; recalledAt?: Date | null } | null;
+  createdAt: Date;
+}): ChatMessageView {
+  const recalledAt = message.recalledAt ?? null;
+  const isRecalled = recalledAt !== null;
   return {
     id: message.id,
     conversationId: message.conversationId,
     senderUserId: message.senderUserId,
-    text: message.body,
+    text: isRecalled ? '' : message.body,
+    isRecalled,
+    recalledAt,
+    replyToMessageId: message.replyToMessageId ?? null,
+    replyTo: message.replyToMessage
+      ? {
+        id: message.replyToMessage.id,
+        senderUserId: message.replyToMessage.senderUserId,
+        text: message.replyToMessage.recalledAt ? '' : message.replyToMessage.body,
+        isRecalled: Boolean(message.replyToMessage.recalledAt),
+      }
+      : null,
     createdAt: message.createdAt,
   };
+}
+
+async function getPeerReadState(
+  prisma: PrismaClient,
+  conversationId: string,
+  currentUserId: string,
+): Promise<{ lastReadMessageId: string | null; lastReadAt: Date | null } | null> {
+  if (typeof prisma.conversationReadState?.findFirst !== 'function') return null;
+  return prisma.conversationReadState.findFirst({
+    where: { conversationId, userId: { not: currentUserId } },
+    orderBy: { lastReadAt: 'desc' },
+    select: { lastReadMessageId: true, lastReadAt: true },
+  });
 }
 
 function parseCursor(cursor: string | undefined): { createdAt: Date; id: string } | undefined {
@@ -261,10 +332,11 @@ async function persistMessage(
   text: string,
   idempotencyKey: string,
   now: Date,
+  replyToMessageId?: string,
 ): Promise<{ message: MessageWithConversation; replayed: boolean; recipientUserId: string }> {
   const prior = await transaction.chatMessage.findUnique({
     where: { senderUserId_clientIdempotencyKey: { senderUserId, clientIdempotencyKey: idempotencyKey } },
-    include: { conversation: { select: { id: true, jobId: true } } },
+    include: { conversation: { select: { id: true, jobId: true } }, replyToMessage: ReplyToSelect },
   });
   if (prior) {
     if (prior.conversationId !== conversation.id || prior.body !== text) {
@@ -284,12 +356,27 @@ async function persistMessage(
   }
   const owner = conversation.job.company.recruiters.find((item) => item.recruiter.status === 'ACTIVE');
   if (!owner) throw new HttpError(409, 'CHAT_READ_ONLY', 'This conversation is read-only.');
+  if (replyToMessageId) {
+    const replyTarget = await transaction.chatMessage.findFirst({
+      where: { id: replyToMessageId, conversationId: conversation.id },
+      select: { id: true },
+    });
+    if (!replyTarget) {
+      throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The replied message was not found.');
+    }
+  }
   const recipientUserId = senderUserId === conversation.candidateUserId
     ? owner.recruiterUserId
     : conversation.candidateUserId;
   const message = await transaction.chatMessage.create({
-    data: { conversationId: conversation.id, senderUserId, body: text, clientIdempotencyKey: idempotencyKey },
-    include: { conversation: { select: { id: true, jobId: true } } },
+    data: {
+      conversationId: conversation.id,
+      senderUserId,
+      body: text,
+      clientIdempotencyKey: idempotencyKey,
+      ...(replyToMessageId ? { replyToMessageId } : {}),
+    },
+    include: { conversation: { select: { id: true, jobId: true } }, replyToMessage: ReplyToSelect },
   });
   await transaction.conversation.update({ where: { id: conversation.id }, data: { updatedAt: now } });
   await transaction.notification.create({
@@ -408,7 +495,12 @@ export function createChatRouter(options: ChatRouterOptions): Router {
     if (!conversation) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The conversation was not found.');
     response.json({
       success: true,
-      data: mapConversation(conversation, (options.now ?? (() => new Date()))(), await getUnreadCount(options.prisma, conversation.id, userId)),
+      data: mapConversation(
+        conversation,
+        (options.now ?? (() => new Date()))(),
+        await getUnreadCount(options.prisma, conversation.id, userId),
+        await getPeerReadState(options.prisma, conversation.id, userId),
+      ),
       requestId: requestId(response),
     });
   });
@@ -424,6 +516,7 @@ export function createChatRouter(options: ChatRouterOptions): Router {
         conversation,
         (options.now ?? (() => new Date()))(),
         await getUnreadCount(options.prisma, conversation.id, user.id),
+        await getPeerReadState(options.prisma, conversation.id, user.id),
       ),
       requestId: requestId(response),
     });
@@ -495,7 +588,15 @@ export function createChatRouter(options: ChatRouterOptions): Router {
         id: candidateUserId,
         role: candidate.role,
       });
-      const messageResult = await persistMessage(transaction, locked, candidateUserId, input.text, idempotencyKey, now);
+      const messageResult = await persistMessage(
+        transaction,
+        locked,
+        candidateUserId,
+        input.text,
+        idempotencyKey,
+        now,
+        input.replyToMessageId,
+      );
       return { conversation: locked, result: messageResult };
     }, { timeout: 15_000 });
     await publish(options, result.conversation.id, result.result);
@@ -512,6 +613,7 @@ export function createChatRouter(options: ChatRouterOptions): Router {
     const messages = await options.prisma.chatMessage.findMany({
       where: {
         conversationId,
+        deletions: { none: { userId: user.id } },
         ...(cursor ? {
           OR: [
             { createdAt: { lt: cursor.createdAt } },
@@ -519,6 +621,7 @@ export function createChatRouter(options: ChatRouterOptions): Router {
           ],
         } : {}),
       },
+      include: { replyToMessage: ReplyToSelect },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit + 1,
     });
@@ -547,11 +650,82 @@ export function createChatRouter(options: ChatRouterOptions): Router {
         throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The conversation was not found.');
       }
       const current = await lockChatResources(transaction, initial, senderUserId);
-      const messageResult = await persistMessage(transaction, current, senderUserId, input.text, idempotencyKey, now);
+      const messageResult = await persistMessage(
+        transaction,
+        current,
+        senderUserId,
+        input.text,
+        idempotencyKey,
+        now,
+        input.replyToMessageId,
+      );
       return { conversation: current, result: messageResult };
     }, { timeout: 15_000 });
     await publish(options, result.conversation.id, result.result);
     response.status(201).json({ success: true, data: mapMessage(result.result.message), requestId: requestId(response) });
+  });
+
+  router.post('/v1/conversations/:conversationId/messages/:messageId/recall', identity, account, candidateOrRecruiter, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Chat database is not configured.');
+    const conversationId = z.uuid().parse(request.params.conversationId);
+    const messageId = z.uuid().parse(request.params.messageId);
+    const user = request.authenticatedUser!;
+    const now = (options.now ?? (() => new Date()))();
+    const result = await options.prisma.$transaction(async (transaction) => {
+      const initial = await transaction.conversation.findUnique({ where: { id: conversationId }, include: ConversationInclude });
+      if (!initial || !canReadConversation(initial, user)) {
+        throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The conversation was not found.');
+      }
+      const current = await lockChatResources(transaction, initial, user.id);
+      if (isReadOnly(current, now)) {
+        throw new HttpError(409, 'CHAT_READ_ONLY', 'This conversation is read-only.');
+      }
+      const existing = await transaction.chatMessage.findFirst({
+        where: { id: messageId, conversationId },
+        include: { replyToMessage: ReplyToSelect },
+      });
+      if (!existing) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The message was not found.');
+      if (existing.senderUserId !== user.id) {
+        throw new HttpError(403, 'FORBIDDEN', 'Only the sender can recall this message.');
+      }
+      const updated = existing.recalledAt
+        ? existing
+        : await transaction.chatMessage.update({
+          where: { id: messageId },
+          data: { recalledAt: now },
+          include: { replyToMessage: ReplyToSelect },
+        });
+      const owner = current.job.company.recruiters.find((item) => item.recruiter.status === 'ACTIVE');
+      const recipientUserId = user.id === current.candidateUserId
+        ? owner?.recruiterUserId ?? current.candidateUserId
+        : current.candidateUserId;
+      return { updated, recipientUserId };
+    }, { timeout: 15_000 });
+    try {
+      await options.publishMessageUpdate?.(conversationId, mapMessage(result.updated), result.recipientUserId);
+    } catch {
+      // Non-fatal; reconnecting clients refetch REST history.
+    }
+    response.json({ success: true, data: mapMessage(result.updated), requestId: requestId(response) });
+  });
+
+  router.delete('/v1/conversations/:conversationId/messages/:messageId', identity, account, candidateOrRecruiter, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Chat database is not configured.');
+    const conversationId = z.uuid().parse(request.params.conversationId);
+    const messageId = z.uuid().parse(request.params.messageId);
+    const user = request.authenticatedUser!;
+    await loadConversation(options.prisma, conversationId, user);
+    const message = await options.prisma.chatMessage.findFirst({
+      where: { id: messageId, conversationId },
+      select: { id: true },
+    });
+    if (!message) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The message was not found.');
+    await options.prisma.chatMessageDeletion.upsert({
+      where: { messageId_userId: { messageId, userId: user.id } },
+      create: { messageId, userId: user.id },
+      update: {},
+    });
+    response.status(204).end();
   });
 
   router.post('/v1/conversations/:conversationId/read', identity, account, candidateOrRecruiter, async (request, response) => {
@@ -560,8 +734,8 @@ export function createChatRouter(options: ChatRouterOptions): Router {
     const { lastReadMessageId } = ReadInput.parse(request.body);
     const user = request.authenticatedUser!;
     const conversation = await loadConversation(options.prisma, conversationId, user);
-    await options.prisma.$transaction(async (transaction) => {
-      await lockChatResources(transaction, conversation, user.id);
+    const receipt = await options.prisma.$transaction(async (transaction) => {
+      const current = await lockChatResources(transaction, conversation, user.id);
       const message = await transaction.chatMessage.findFirst({
         where: { id: lastReadMessageId, conversationId },
         select: { id: true, createdAt: true },
@@ -582,7 +756,32 @@ export function createChatRouter(options: ChatRouterOptions): Router {
           update: { lastReadMessageId: message.id, lastReadAt: message.createdAt },
         });
       }
+      const owner = current.job.company.recruiters.find((item) => item.recruiter.status === 'ACTIVE');
+      const recipientUserId = user.id === current.candidateUserId
+        ? owner?.recruiterUserId ?? current.candidateUserId
+        : current.candidateUserId;
+      return {
+        shouldPublish: isAtOrAfterPrior,
+        lastReadMessageId: message.id,
+        lastReadAt: message.createdAt,
+        recipientUserId,
+      };
     });
+    if (receipt.shouldPublish && receipt.recipientUserId !== user.id) {
+      try {
+        await options.publishReadReceipt?.(
+          {
+            conversationId,
+            readerUserId: user.id,
+            lastReadMessageId: receipt.lastReadMessageId,
+            lastReadAt: receipt.lastReadAt,
+          },
+          receipt.recipientUserId,
+        );
+      } catch {
+        // Non-fatal; peer refreshes read state on next fetch.
+      }
+    }
     response.status(204).end();
   });
 

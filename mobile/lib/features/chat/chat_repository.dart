@@ -59,11 +59,15 @@ class ChatRepository {
     required String jobId,
     required String text,
     required String idempotencyKey,
+    String? replyToMessageId,
   }) async => ChatMessageModel.fromJson(
     await _api.postObject(
       'v1/jobs/$jobId/messages',
       idToken: token,
-      body: {'text': text},
+      body: {
+        'text': text,
+        if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+      },
       headers: {'Idempotency-Key': idempotencyKey},
     ),
   );
@@ -73,13 +77,38 @@ class ChatRepository {
     required String conversationId,
     required String text,
     required String idempotencyKey,
+    String? replyToMessageId,
   }) async => ChatMessageModel.fromJson(
     await _api.postObject(
       'v1/conversations/$conversationId/messages',
       idToken: token,
-      body: {'text': text},
+      body: {
+        'text': text,
+        if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+      },
       headers: {'Idempotency-Key': idempotencyKey},
     ),
+  );
+
+  Future<ChatMessageModel> recallMessage({
+    required String token,
+    required String conversationId,
+    required String messageId,
+  }) async => ChatMessageModel.fromJson(
+    await _api.postObject(
+      'v1/conversations/$conversationId/messages/$messageId/recall',
+      idToken: token,
+      body: const {},
+    ),
+  );
+
+  Future<void> deleteMessageForMe({
+    required String token,
+    required String conversationId,
+    required String messageId,
+  }) => _api.deleteEmpty(
+    'v1/conversations/$conversationId/messages/$messageId',
+    idToken: token,
   );
 
   Future<void> markRead({

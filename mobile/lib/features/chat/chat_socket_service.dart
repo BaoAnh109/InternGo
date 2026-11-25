@@ -8,6 +8,10 @@ import 'chat_models.dart';
 class ChatSocketService {
   final StreamController<ChatMessageModel> _messages =
       StreamController<ChatMessageModel>.broadcast();
+  final StreamController<ChatMessageModel> _messageUpdates =
+      StreamController<ChatMessageModel>.broadcast();
+  final StreamController<ChatReadReceipt> _readReceipts =
+      StreamController<ChatReadReceipt>.broadcast();
   final StreamController<String> _errors = StreamController<String>.broadcast();
   final StreamController<void> _connected = StreamController<void>.broadcast();
   final StreamController<bool> _connectionStatus =
@@ -17,6 +21,8 @@ class ChatSocketService {
   String? _activeConversationId;
 
   Stream<ChatMessageModel> get messages => _messages.stream;
+  Stream<ChatMessageModel> get messageUpdates => _messageUpdates.stream;
+  Stream<ChatReadReceipt> get readReceipts => _readReceipts.stream;
   Stream<String> get errors => _errors.stream;
   Stream<void> get connected => _connected.stream;
   Stream<bool> get connectionStatus => _connectionStatus.stream;
@@ -94,6 +100,28 @@ class ChatSocketService {
         }
       }
     });
+    socket.on('chat:message_updated', (dynamic payload) {
+      if (payload is Map) {
+        try {
+          _messageUpdates.add(
+            ChatMessageModel.fromJson(Map<String, dynamic>.from(payload)),
+          );
+        } catch (_) {
+          if (!_errors.isClosed) _errors.add('INTERNAL_ERROR');
+        }
+      }
+    });
+    socket.on('chat:read', (dynamic payload) {
+      if (payload is Map) {
+        try {
+          _readReceipts.add(
+            ChatReadReceipt.fromJson(Map<String, dynamic>.from(payload)),
+          );
+        } catch (_) {
+          if (!_errors.isClosed) _errors.add('INTERNAL_ERROR');
+        }
+      }
+    });
     socket.connect();
   }
 
@@ -130,6 +158,8 @@ class ChatSocketService {
   Future<void> dispose() async {
     disconnect();
     await _messages.close();
+    await _messageUpdates.close();
+    await _readReceipts.close();
     await _errors.close();
     await _connected.close();
     await _connectionStatus.close();

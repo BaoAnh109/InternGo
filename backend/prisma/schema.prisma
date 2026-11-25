@@ -158,7 +158,8 @@ model User {
   notificationPreferences NotificationPreference[]
   deviceTokens     DeviceToken[]
   reports          JobReport[] @relation("ReportReporter")
-  messages         ChatMessage[]
+  messages              ChatMessage[]
+  chatMessageDeletions  ChatMessageDeletion[]
   adminPermissions AdminPermission[]
   accountStatusHistory AccountStatusHistory[]
   auditLogs        AuditLog[]
@@ -526,18 +527,35 @@ model Conversation {
 }
 
 model ChatMessage {
-  id                 String       @id @default(uuid()) @db.Uuid
-  conversationId     String       @map("conversation_id") @db.Uuid
-  senderUserId       String       @map("sender_user_id") @db.Uuid
-  body               String       @db.VarChar(4000)
-  clientIdempotencyKey String     @map("client_idempotency_key") @db.VarChar(200)
-  createdAt          DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  conversation       Conversation @relation(fields: [conversationId], references: [id], onDelete: Restrict)
-  sender             User         @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
-  readStates         ConversationReadState[]
+  id                   String                  @id @default(uuid()) @db.Uuid
+  conversationId       String                  @map("conversation_id") @db.Uuid
+  senderUserId         String                  @map("sender_user_id") @db.Uuid
+  body                 String                  @db.VarChar(4000)
+  clientIdempotencyKey String                  @map("client_idempotency_key") @db.VarChar(200)
+  replyToMessageId     String?                 @map("reply_to_message_id") @db.Uuid
+  recalledAt           DateTime?               @map("recalled_at") @db.Timestamptz(6)
+  createdAt            DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  conversation         Conversation            @relation(fields: [conversationId], references: [id], onDelete: Restrict)
+  sender               User                    @relation(fields: [senderUserId], references: [id], onDelete: Restrict)
+  replyToMessage       ChatMessage?            @relation("ChatMessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull)
+  replies              ChatMessage[]           @relation("ChatMessageReplies")
+  readStates           ConversationReadState[]
+  deletions            ChatMessageDeletion[]
   @@unique([senderUserId, clientIdempotencyKey])
   @@index([conversationId, createdAt, id])
+  @@index([replyToMessageId])
   @@map("chat_messages")
+}
+
+model ChatMessageDeletion {
+  messageId String      @map("message_id") @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  deletedAt DateTime    @default(now()) @map("deleted_at") @db.Timestamptz(6)
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@id([messageId, userId])
+  @@index([userId, messageId])
+  @@map("chat_message_deletions")
 }
 
 model ConversationReadState {
