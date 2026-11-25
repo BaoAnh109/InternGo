@@ -303,6 +303,8 @@ class _MyAppState extends ConsumerState<MyApp> {
       localNotifications: FlutterLocalNotificationsPlugin(),
       repository: ref.read(notificationsRepositoryProvider),
       router: ref.read(appRouterProvider),
+      currentRole: () => ref.read(authSessionProvider).asData?.value?.role,
+      onForegroundMessage: () => ref.invalidate(unreadNotificationCountProvider),
     );
     _pushService = service;
     unawaited(service.initialize());

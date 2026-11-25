@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
+import '../notifications/notification_bell_button.dart';
 import '../../app/theme.dart';
 import 'chat_models.dart';
 import 'chat_providers.dart';
@@ -588,11 +589,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () => context.push('/notifications'),
-            icon: const Icon(Icons.notifications_outlined),
-          ),
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Tải lại tin nhắn',
             onPressed: _load,

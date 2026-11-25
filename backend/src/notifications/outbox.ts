@@ -136,6 +136,7 @@ async function deliverEvent(
       eventKey,
       resourceId: event.aggregateId,
     },
+    orderBy: [{ createdAt: 'desc' }],
     select: { title: true, body: true, resourceType: true, resourceId: true },
   });
   if (!notification) {

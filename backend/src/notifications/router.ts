@@ -87,7 +87,7 @@ export function createNotificationsRouter(options: NotificationsRouterOptions): 
       userId,
       ...(query.unreadOnly ? { readAt: null } : {}),
     };
-    const [notifications, total] = await Promise.all([
+    const [notifications, total, unreadCount] = await Promise.all([
       options.prisma.notification.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -95,13 +95,31 @@ export function createNotificationsRouter(options: NotificationsRouterOptions): 
         take: query.pageSize,
       }),
       options.prisma.notification.count({ where }),
+      query.unreadOnly
+        ? Promise.resolve<number | null>(null)
+        : options.prisma.notification.count({ where: { userId, readAt: null } }),
     ]);
     response.json({
       success: true,
       data: notifications.map(mapNotification),
-      meta: { page: query.page, pageSize: query.pageSize, total },
+      meta: {
+        page: query.page,
+        pageSize: query.pageSize,
+        total,
+        unreadCount: unreadCount ?? total,
+      },
       requestId: requestId(response),
     });
+  });
+
+  router.post('/v1/notifications/read-all', identity, account, authenticated, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Notification database is not configured.');
+    const userId = requireUserId(request);
+    await options.prisma.notification.updateMany({
+      where: { userId, readAt: null },
+      data: { readAt: (options.now ?? (() => new Date()))() },
+    });
+    response.status(204).end();
   });
 
   router.post('/v1/notifications/:notificationId/read', identity, account, authenticated, async (request, response) => {

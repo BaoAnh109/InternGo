@@ -18,10 +18,23 @@ class NotificationsRepository {
     return result.items.map(NotificationModel.fromJson).toList(growable: false);
   }
 
+  Future<int> unreadCount({required String token}) async {
+    final result = await _api.getList(
+      'v1/notifications',
+      idToken: token,
+      queryParameters: {'unreadOnly': 'true', 'page': 1, 'pageSize': 1},
+    );
+    final count = result.meta['unreadCount'] ?? result.meta['total'];
+    return count is num ? count.toInt() : 0;
+  }
+
   Future<void> markRead({
     required String token,
     required String notificationId,
   }) => _api.postEmpty('v1/notifications/$notificationId/read', idToken: token);
+
+  Future<void> markAllRead({required String token}) =>
+      _api.postEmpty('v1/notifications/read-all', idToken: token);
 
   Future<List<NotificationPreferenceModel>> preferences({
     required String token,

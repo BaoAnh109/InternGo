@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../notifications/notification_bell_button.dart';
 import 'auth_models.dart';
 import 'auth_providers.dart';
 import 'auth_route_policy.dart';
@@ -700,11 +701,7 @@ class RoleHomeScreen extends ConsumerWidget {
               onPressed: () => context.push('/conversations'),
               icon: const Icon(Icons.chat_bubble_outline),
             ),
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () => context.push('/notifications'),
-            icon: const Icon(Icons.notifications_outlined),
-          ),
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Đăng xuất',
             onPressed: () async {

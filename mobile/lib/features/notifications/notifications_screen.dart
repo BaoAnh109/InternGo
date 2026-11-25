@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'notification_models.dart';
 import 'notification_providers.dart';
@@ -128,17 +129,53 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         await ref
             .read(notificationsRepositoryProvider)
             .markRead(token: token, notificationId: item.id);
+        ref.invalidate(unreadNotificationCountProvider);
       }
       await _load();
       if (!mounted) return;
-      if (item.resourceType == 'CONVERSATION' && item.resourceId != null) {
-        await context.push('/conversations/${item.resourceId}');
+      final role = ref.read(authSessionProvider).asData?.value?.role;
+      final resourceId = item.resourceId;
+      if (resourceId != null && resourceId.isNotEmpty) {
+        final encodedId = Uri.encodeComponent(resourceId);
+        if (item.resourceType == 'CONVERSATION') {
+          await context.push('/conversations/$encodedId');
+        } else if (item.resourceType == 'APPLICATION') {
+          if (role == UserRole.recruiter) {
+            await context.push('/recruiter/applications/$encodedId');
+          } else if (role == UserRole.candidate) {
+            await context.push('/candidate/applications/$encodedId');
+          }
+        } else if (item.resourceType == 'INTERVIEW') {
+          if (role == UserRole.recruiter) {
+            await context.push('/recruiter/interviews/$encodedId');
+          } else if (role == UserRole.candidate) {
+            await context.push('/candidate/interviews/$encodedId');
+          }
+        } else if (item.resourceType == 'REPORT' && role == UserRole.admin) {
+          await context.push('/admin/reports/$encodedId');
+        }
       }
     } catch (error) {
       if (!mounted) return;
       final message = error is ApiFailure
           ? error.message
           : 'Không thể mở thông báo.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  Future<void> _markAllRead() async {
+    try {
+      final token = await _accountToken();
+      await ref.read(notificationsRepositoryProvider).markAllRead(token: token);
+      ref.invalidate(unreadNotificationCountProvider);
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      final message = error is ApiFailure
+          ? error.message
+          : 'Không thể đánh dấu tất cả đã đọc.';
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
     }
@@ -151,18 +188,25 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Thông báo'),
-      actions: [
-        IconButton(
-          tooltip: 'Tải lại',
-          onPressed: _load,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: Column(
+  Widget build(BuildContext context) {
+    final hasUnread = _notifications.any((item) => !item.isRead);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Thông báo'),
+        actions: [
+          if (hasUnread)
+            TextButton(
+              onPressed: _markAllRead,
+              child: const Text('Đọc tất cả'),
+            ),
+          IconButton(
+            tooltip: 'Tải lại',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
@@ -357,6 +401,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       ],
     ),
   );
+  }
 
   Widget _filterChip(_NotificationFilter filter, String label) => Padding(
     padding: const EdgeInsets.only(right: 8),

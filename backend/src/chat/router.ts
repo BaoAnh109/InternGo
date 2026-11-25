@@ -379,17 +379,36 @@ async function persistMessage(
     include: { conversation: { select: { id: true, jobId: true } }, replyToMessage: ReplyToSelect },
   });
   await transaction.conversation.update({ where: { id: conversation.id }, data: { updatedAt: now } });
-  await transaction.notification.create({
-    data: {
-      userId: recipientUserId,
-      category: 'CHAT',
-      eventKey: 'CHAT_MESSAGE_CREATED',
-      title: 'Bạn có tin nhắn mới',
-      body: 'Mở InternGo để xem cuộc trò chuyện.',
-      resourceType: 'CONVERSATION',
-      resourceId: conversation.id,
-    },
-  });
+  const existingUnreadChatNotification = typeof transaction.notification?.findFirst === 'function'
+    ? await transaction.notification.findFirst({
+      where: {
+        userId: recipientUserId,
+        category: 'CHAT',
+        resourceType: 'CONVERSATION',
+        resourceId: conversation.id,
+        readAt: null,
+      },
+      select: { id: true },
+    })
+    : null;
+  if (existingUnreadChatNotification && typeof transaction.notification?.update === 'function') {
+    await transaction.notification.update({
+      where: { id: existingUnreadChatNotification.id },
+      data: { createdAt: now },
+    });
+  } else {
+    await transaction.notification.create({
+      data: {
+        userId: recipientUserId,
+        category: 'CHAT',
+        eventKey: 'CHAT_MESSAGE_CREATED',
+        title: 'Bạn có tin nhắn mới',
+        body: 'Mở InternGo để xem cuộc trò chuyện.',
+        resourceType: 'CONVERSATION',
+        resourceId: conversation.id,
+      },
+    });
+  }
   await transaction.outboxEvent.create({
     data: {
       eventType: 'CHAT_MESSAGE_CREATED',

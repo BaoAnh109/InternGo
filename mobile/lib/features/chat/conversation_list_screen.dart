@@ -8,6 +8,7 @@ import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_models.dart';
+import '../notifications/notification_bell_button.dart';
 import 'chat_models.dart';
 import 'chat_providers.dart';
 
@@ -68,11 +69,7 @@ class _ConversationListScreenState
       appBar: AppBar(
         title: const Text('Tin nhắn'),
         actions: [
-          IconButton(
-            tooltip: 'Thông báo',
-            onPressed: () => context.push('/notifications'),
-            icon: const Icon(Icons.notifications_outlined),
-          ),
+          const NotificationBellButton(),
           IconButton(
             tooltip: 'Tải lại',
             onPressed: _refresh,

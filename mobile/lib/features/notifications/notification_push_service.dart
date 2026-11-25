@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show VoidCallback;
 
 import 'package:firebase_auth/firebase_auth.dart' as firebase;
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:go_router/go_router.dart';
 
+import '../auth/auth_models.dart';
 import 'notifications_repository.dart';
 
 class NotificationPushService {
@@ -14,6 +16,8 @@ class NotificationPushService {
     required this.localNotifications,
     required this.repository,
     required this.router,
+    this.currentRole,
+    this.onForegroundMessage,
   });
 
   static const _channelId = 'interngo_notifications';
@@ -31,6 +35,8 @@ class NotificationPushService {
   final FlutterLocalNotificationsPlugin localNotifications;
   final NotificationsRepository repository;
   final GoRouter router;
+  final UserRole? Function()? currentRole;
+  final VoidCallback? onForegroundMessage;
   StreamSubscription<RemoteMessage>? _foregroundSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
   StreamSubscription<String>? _tokenRefreshSubscription;
@@ -149,6 +155,7 @@ class NotificationPushService {
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    onForegroundMessage?.call();
     final notification = message.notification;
     if (notification == null) return;
 
@@ -196,12 +203,41 @@ class NotificationPushService {
   }
 
   void _openData(Map<String, dynamic> data) {
+    final resourceType = data['resourceType'];
     final resourceId = data['resourceId'];
-    if (data['resourceType'] == 'CONVERSATION' && resourceId is String) {
-      router.push('/conversations/${Uri.encodeComponent(resourceId)}');
-    } else {
-      router.push('/notifications');
+    final role = currentRole?.call();
+    if (resourceId is String && resourceId.isNotEmpty) {
+      final encodedId = Uri.encodeComponent(resourceId);
+      if (resourceType == 'CONVERSATION') {
+        router.push('/conversations/$encodedId');
+        return;
+      }
+      if (resourceType == 'APPLICATION') {
+        if (role == UserRole.recruiter) {
+          router.push('/recruiter/applications/$encodedId');
+          return;
+        }
+        if (role == UserRole.candidate) {
+          router.push('/candidate/applications/$encodedId');
+          return;
+        }
+      }
+      if (resourceType == 'INTERVIEW') {
+        if (role == UserRole.recruiter) {
+          router.push('/recruiter/interviews/$encodedId');
+          return;
+        }
+        if (role == UserRole.candidate) {
+          router.push('/candidate/interviews/$encodedId');
+          return;
+        }
+      }
+      if (resourceType == 'REPORT' && role == UserRole.admin) {
+        router.push('/admin/reports/$encodedId');
+        return;
+      }
     }
+    router.push('/notifications');
   }
 
   void dispose() {
