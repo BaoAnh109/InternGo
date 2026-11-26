@@ -1,9 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { HttpError } from '../shared/http-error.js';
+import type { OtpPurpose } from './brevo-mailer.js';
 import { hashOtpCode, type OtpChallengeIssue, type OtpChallengeStore } from './password-reset-service.js';
 
-const PURPOSE = 'PASSWORD_RESET';
+const DEFAULT_PURPOSE: OtpPurpose = 'PASSWORD_RESET';
 const EMAIL_LIMIT_PER_HOUR = 3;
 const RESEND_INTERVAL_MS = 60 * 1000;
 
@@ -22,12 +23,13 @@ export class PrismaOtpChallengeStore implements OtpChallengeStore {
   constructor(private readonly prisma: PrismaClient) {}
 
   async issue(challenge: OtpChallengeIssue): Promise<void> {
+    const purpose = challenge.purpose ?? DEFAULT_PURPOSE;
     await this.prisma.$transaction(async (tx) => {
       await lock(tx, [`otp-email:${challenge.email}`, `otp-ip:${challenge.ipHash}`]);
 
       const emailWindowStart = new Date(challenge.issuedAt.getTime() - 60 * 60 * 1000);
       const emailRequestCount = await tx.otpChallenge.count({
-        where: { email: challenge.email, purpose: PURPOSE, issuedAt: { gte: emailWindowStart } },
+        where: { email: challenge.email, purpose, issuedAt: { gte: emailWindowStart } },
       });
       if (emailRequestCount >= EMAIL_LIMIT_PER_HOUR) {
         throw new HttpError(429, 'OTP_REQUEST_LIMITED', 'The password reset request limit was reached.');
@@ -35,14 +37,14 @@ export class PrismaOtpChallengeStore implements OtpChallengeStore {
 
       const ipWindowStart = new Date(challenge.issuedAt.getTime() - challenge.ipWindowSeconds * 1000);
       const ipRequestCount = await tx.otpChallenge.count({
-        where: { ipHash: challenge.ipHash, purpose: PURPOSE, issuedAt: { gte: ipWindowStart } },
+        where: { ipHash: challenge.ipHash, purpose, issuedAt: { gte: ipWindowStart } },
       });
       if (ipRequestCount >= challenge.maxRequestsPerIp) {
         throw new HttpError(429, 'RATE_LIMITED', 'Too many requests. Try again later.');
       }
 
       const latest = await tx.otpChallenge.findFirst({
-        where: { email: challenge.email, purpose: PURPOSE },
+        where: { email: challenge.email, purpose },
         orderBy: { issuedAt: 'desc' },
         select: { nextResendAt: true },
       });
@@ -51,14 +53,14 @@ export class PrismaOtpChallengeStore implements OtpChallengeStore {
       }
 
       await tx.otpChallenge.updateMany({
-        where: { email: challenge.email, purpose: PURPOSE, consumedAt: null, invalidatedAt: null },
+        where: { email: challenge.email, purpose, consumedAt: null, invalidatedAt: null },
         data: { invalidatedAt: challenge.issuedAt },
       });
       await tx.otpChallenge.create({
         data: {
           id: challenge.id,
           email: challenge.email,
-          purpose: PURPOSE,
+          purpose,
           codeHash: challenge.codeHash,
           ipHash: challenge.ipHash,
           issuedAt: challenge.issuedAt,
@@ -78,19 +80,21 @@ export class PrismaOtpChallengeStore implements OtpChallengeStore {
 
   async complete(input: {
     email: string;
+    purpose?: OtpPurpose;
     code: string;
     secret: string;
     now: Date;
     maxAttempts: number;
     onValid: () => Promise<void>;
   }): Promise<boolean> {
+    const purpose = input.purpose ?? DEFAULT_PURPOSE;
     return this.prisma.$transaction(async (tx) => {
       await lock(tx, [`otp-email:${input.email}`]);
       const matches = await tx.$queryRaw<Array<{ id: string }>>`
         SELECT "id"::text AS "id"
         FROM "otp_challenges"
         WHERE "email" = ${input.email}
-          AND "purpose" = ${PURPOSE}
+          AND "purpose" = ${purpose}
           AND "consumed_at" IS NULL
           AND "invalidated_at" IS NULL
           AND "expires_at" > ${input.now}

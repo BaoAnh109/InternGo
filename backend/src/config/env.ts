@@ -91,6 +91,7 @@ const RuntimeEnvironment = z.object({
   EVIDENCE_MAX_BYTES: optionalPositiveInteger,
   OTP_IP_MAX_REQUESTS: z.coerce.number().int().positive().default(10),
   OTP_IP_WINDOW_SECONDS: z.coerce.number().int().positive().default(900),
+  OTP_MAILER_MODE: z.enum(['auto', 'brevo', 'log']).default('auto'),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   CV_MAX_BYTES: z.coerce.number().int().positive().max(5 * 1024 * 1024).default(5 * 1024 * 1024),
   COMPANY_IMAGE_MAX_BYTES: z.preprocess(
@@ -142,6 +143,7 @@ export interface RuntimeConfig {
   };
   otpIpMaxRequests: number;
   otpIpWindowSeconds: number;
+  otpMailerMode: 'auto' | 'brevo' | 'log';
   trustProxyHops: number;
   cvMaxBytes: number;
   companyImageMaxBytes: number | undefined;
@@ -291,6 +293,7 @@ export function parseRuntimeConfig(source: Record<string, string | undefined> = 
     },
     otpIpMaxRequests: parsed.OTP_IP_MAX_REQUESTS,
     otpIpWindowSeconds: parsed.OTP_IP_WINDOW_SECONDS,
+    otpMailerMode: parsed.OTP_MAILER_MODE,
     trustProxyHops: parsed.TRUST_PROXY_HOPS,
     cvMaxBytes: parsed.CV_MAX_BYTES,
     companyImageMaxBytes: parsed.COMPANY_IMAGE_MAX_BYTES ??

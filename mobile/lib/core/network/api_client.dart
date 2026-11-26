@@ -126,6 +126,45 @@ class ApiClient {
     );
   }
 
+  Future<void> requestEmailVerification({required String idToken}) async {
+    await _postData(
+      'v1/auth/email-verification/request',
+      idToken: idToken,
+      body: const {},
+    );
+  }
+
+  Future<void> verifyEmailOtp({
+    required String idToken,
+    required String code,
+  }) async {
+    await _postData(
+      'v1/auth/email-verification/verify',
+      idToken: idToken,
+      body: {'code': code.trim()},
+    );
+  }
+
+  Future<void> requestSensitiveOtp({required String idToken}) async {
+    await _postData(
+      'v1/auth/otp/sensitive/request',
+      idToken: idToken,
+      body: const {},
+    );
+  }
+
+  Future<void> changePasswordWithOtp({
+    required String idToken,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _postData(
+      'v1/auth/password-change',
+      idToken: idToken,
+      body: {'code': code.trim(), 'newPassword': newPassword},
+    );
+  }
+
   Future<ApiListResult> getList(
     String path, {
     String? idToken,

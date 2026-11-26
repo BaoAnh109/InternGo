@@ -14,6 +14,7 @@ export type AuthenticatedUser = {
   displayName: string;
   role: 'CANDIDATE' | 'RECRUITER' | 'ADMIN';
   status: 'ACTIVE' | 'LOCKED' | 'DISABLED';
+  emailVerifiedAt?: Date | null;
 };
 
 declare global {

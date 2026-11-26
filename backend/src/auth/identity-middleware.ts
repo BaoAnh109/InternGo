@@ -73,6 +73,7 @@ export function createAccountMiddleware(
         displayName: user.displayName,
         role: user.role,
         status: user.status,
+        emailVerifiedAt: user.emailVerifiedAt ?? null,
       };
       next();
     } catch (error) {

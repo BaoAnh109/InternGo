@@ -6,7 +6,8 @@ import { HttpError } from '../shared/http-error.js';
 import type { AuthenticatedUser, FirebaseTokenVerifier } from './types.js';
 import { allowRoles, createAccountMiddleware, createIdentityMiddleware } from './identity-middleware.js';
 import type { PasswordResetService } from './password-reset-service.js';
-import { requirePasswordResetService } from './create-password-reset.js';
+import type { OtpService } from './otp-service.js';
+import { requireOtpService, requirePasswordResetService } from './create-password-reset.js';
 import { z } from 'zod';
 
 const CreateAdminRequest = z.object({
@@ -41,6 +42,7 @@ function userData(user: {
   displayName: string;
   role: string;
   status: string;
+  emailVerifiedAt?: Date | null;
 }, permissions: string[] = []) {
   return {
     id: user.id,
@@ -48,6 +50,7 @@ function userData(user: {
     displayName: user.displayName,
     role: user.role,
     status: user.status,
+    emailVerified: Boolean(user.emailVerifiedAt),
     permissions,
   };
 }
@@ -60,6 +63,7 @@ export interface AuthRouterOptions {
     deleteUser(uid: string): Promise<void>;
   } | undefined;
   passwordResetService?: PasswordResetService | undefined;
+  otpService?: OtpService | undefined;
 }
 
 async function requireAdminCapability(
@@ -91,6 +95,52 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   router.post('/v1/auth/password-reset/complete', async (request: Request, response: Response) => {
     const service = requirePasswordResetService(options.passwordResetService);
     const data = await service.complete(request.body);
+    response.json({ success: true, data, requestId: requestId(response) });
+  });
+
+  router.post('/v1/auth/email-verification/request', identity, account, async (request: Request, response: Response) => {
+    const user = request.authenticatedUser;
+    if (!user) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'A valid account is required.');
+    const service = requireOtpService(options.otpService);
+    const data = await service.requestEmailVerification({
+      email: user.email,
+      ipAddress: request.ip ?? request.socket.remoteAddress ?? 'unknown',
+    });
+    response.status(202).json({ success: true, data, requestId: requestId(response) });
+  });
+
+  router.post('/v1/auth/email-verification/verify', identity, account, async (request: Request, response: Response) => {
+    const user = request.authenticatedUser;
+    if (!user) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'A valid account is required.');
+    const service = requireOtpService(options.otpService);
+    const data = await service.verifyEmail({
+      userId: user.id,
+      email: user.email,
+      body: request.body,
+    });
+    response.json({ success: true, data, requestId: requestId(response) });
+  });
+
+  router.post('/v1/auth/otp/sensitive/request', identity, account, async (request: Request, response: Response) => {
+    const user = request.authenticatedUser;
+    if (!user) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'A valid account is required.');
+    const service = requireOtpService(options.otpService);
+    const data = await service.requestSensitiveAction({
+      email: user.email,
+      ipAddress: request.ip ?? request.socket.remoteAddress ?? 'unknown',
+    });
+    response.status(202).json({ success: true, data, requestId: requestId(response) });
+  });
+
+  router.post('/v1/auth/password-change', identity, account, async (request: Request, response: Response) => {
+    const user = request.authenticatedUser;
+    if (!user) throw new HttpError(401, 'AUTHENTICATION_REQUIRED', 'A valid account is required.');
+    const service = requireOtpService(options.otpService);
+    const data = await service.changePasswordWithOtp({
+      email: user.email,
+      firebaseUid: user.firebaseUid,
+      body: request.body,
+    });
     response.json({ success: true, data, requestId: requestId(response) });
   });
 

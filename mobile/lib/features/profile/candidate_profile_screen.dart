@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
@@ -13,6 +14,7 @@ import '../../core/widgets/authenticated_image.dart';
 import '../applications/application_pdf_viewer.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
+import '../auth/auth_screens.dart';
 import 'profile_providers.dart';
 
 const _cvLimitBytes = 5 * 1024 * 1024;
@@ -665,6 +667,50 @@ class _CandidateProfileScreenState
                         : const Icon(Icons.save_outlined),
                     label: Text(_saving ? 'Đang lưu…' : 'Lưu hồ sơ'),
                   ),
+                  const SizedBox(height: 16),
+                  _section('Bảo mật tài khoản (OTP)', [
+                    Builder(
+                      builder: (context) {
+                        final account =
+                            ref.watch(authSessionProvider).value;
+                        final verified = account?.emailVerified ?? false;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: Icon(
+                                verified
+                                    ? Icons.verified_user_outlined
+                                    : Icons.mark_email_unread_outlined,
+                                color: verified
+                                    ? context.appColors.success
+                                    : context.appColors.warning,
+                              ),
+                              title: Text(
+                                verified
+                                    ? 'Email đã được xác thực'
+                                    : 'Email chưa được xác thực',
+                              ),
+                              trailing: verified
+                                  ? null
+                                  : TextButton(
+                                      onPressed: () =>
+                                          context.push('/verify-email'),
+                                      child: const Text('Xác thực OTP'),
+                                    ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  showChangePasswordOtpSheet(context, ref),
+                              icon: const Icon(Icons.lock_reset_outlined),
+                              label: const Text('Đổi mật khẩu (OTP)'),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ]),
                 ],
               ),
             ),

@@ -85,6 +85,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/verify-email',
+        builder: (context, state) => const EmailVerificationScreen(),
+      ),
+      GoRoute(
         path: '/auth-error',
         builder: (context, state) => const AuthErrorScreen(),
       ),
