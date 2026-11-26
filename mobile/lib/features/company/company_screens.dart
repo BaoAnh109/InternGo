@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../../core/widgets/authenticated_image.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
@@ -240,7 +241,7 @@ class _CompanyManagementScreenState
         ],
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const DashboardSkeleton()
           : _error != null &&
                 _companies.isEmpty &&
                 _selectedCompanyId == null &&
@@ -390,12 +391,7 @@ class _CompanyManagementScreenState
                                 ? null
                                 : _save,
                             icon: _saving
-                                ? const SizedBox.square(
-                                    dimension: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
+                                ? const ButtonLoadingDots(size: 5)
                                 : const Icon(Icons.save_outlined),
                             label: Text(
                               _saving
@@ -556,10 +552,7 @@ class CompanyImageControls extends StatelessWidget {
         OutlinedButton.icon(
           onPressed: isDisabled ? null : () => onUpload(purpose),
           icon: isBusy
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const ButtonLoadingDots(size: 5)
               : const Icon(Icons.upload_outlined),
           label: Text(
             isBusy
@@ -616,7 +609,7 @@ class _CompanyModerationNoticesScreenState
       future: _notices,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const JobListSkeleton();
         }
         if (snapshot.hasError) {
           return _CompanyMessage(

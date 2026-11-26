@@ -52,98 +52,103 @@ class JobBrowseHeader extends StatelessWidget {
   final String locationLabel;
 
   @override
-  Widget build(BuildContext context) => Container(
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        colors: [InternGoTheme.primary, InternGoTheme.primaryDeep],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [colors.heroGradientEnd, colors.heroGradientStart],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
       ),
-      borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
-    ),
-    child: Padding(
-      padding: EdgeInsets.fromLTRB(
-        18,
-        MediaQuery.paddingOf(context).top + 10,
-        18,
-        20,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(13),
-                  border: Border.all(color: Colors.white24),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          18,
+          MediaQuery.paddingOf(context).top + 10,
+          18,
+          20,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: colors.heroChipBg,
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(color: colors.heroChipBorder),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    'I',
+                    style: TextStyle(
+                      color: colors.heroText,
+                      fontSize: 23,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'I',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 23,
-                    fontWeight: FontWeight.w800,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: colors.heroText,
+                          fontSize: 19,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.heroSubtext,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                ...actions,
+              ],
+            ),
+            if (showSearch) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: searchController,
+                textInputAction: TextInputAction.search,
+                onSubmitted: onSearch,
+                decoration: InputDecoration(
+                  hintText: 'Tìm vị trí, kỹ năng, công ty…',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'Tìm kiếm',
+                    onPressed: () => onSearch?.call(searchController?.text ?? ''),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                  filled: true,
+                  fillColor: colors.surfaceCard,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(17),
+                    borderSide: BorderSide.none,
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(17),
+                    borderSide: BorderSide.none,
                   ),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge
-                          ?.copyWith(color: Colors.white, fontSize: 19),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: const Color(0xFFDCEBFF)),
-                    ),
-                  ],
-                ),
-              ),
-              ...actions,
             ],
-          ),
-          if (showSearch) ...[
-            const SizedBox(height: 16),
-            TextField(
-              controller: searchController,
-              textInputAction: TextInputAction.search,
-              onSubmitted: onSearch,
-              decoration: InputDecoration(
-                hintText: 'Tìm vị trí, kỹ năng, công ty…',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: IconButton(
-                  tooltip: 'Tìm kiếm',
-                  onPressed: () => onSearch?.call(searchController?.text ?? ''),
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                ),
-                filled: true,
-                fillColor: Colors.white,
-                contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(17),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(17),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
           if (showFilters) ...[
             const SizedBox(height: 12),
             Row(
@@ -169,7 +174,8 @@ class JobBrowseHeader extends StatelessWidget {
         ],
       ),
     ),
-  );
+    );
+  }
 }
 
 class _BrowseFilterPill extends StatelessWidget {
@@ -184,40 +190,43 @@ class _BrowseFilterPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Material(
-    color: Colors.white.withValues(alpha: 0.15),
-    borderRadius: BorderRadius.circular(15),
-    child: InkWell(
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Material(
+      color: colors.heroChipBg,
       borderRadius: BorderRadius.circular(15),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        child: Row(
-          children: [
-            Icon(icon, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(15),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          child: Row(
+            children: [
+              Icon(icon, color: colors.heroText, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: colors.heroText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            const Icon(
-              Icons.expand_more_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
-          ],
+              Icon(
+                Icons.expand_more_rounded,
+                color: colors.heroText,
+                size: 18,
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class JobPromoCarouselPlaceholder extends StatefulWidget {
@@ -238,19 +247,19 @@ class _JobPromoCarouselPlaceholderState
       icon: Icons.school_rounded,
       title: 'Cơ hội thực tập mới',
       caption: 'Khu vực banner sẽ được thay bằng hình ảnh của bạn.',
-      color: Color(0xFF74B9FF),
+      accentIndex: 0,
     ),
     (
       icon: Icons.rocket_launch_rounded,
       title: 'Bắt đầu hành trình nghề nghiệp',
       caption: 'Carousel đã sẵn sàng để bổ sung bộ ảnh chiến dịch.',
-      color: Color(0xFF88D4FC),
+      accentIndex: 1,
     ),
     (
       icon: Icons.auto_awesome_rounded,
       title: 'Tìm công việc phù hợp',
       caption: 'Khám phá cơ hội dành riêng cho sinh viên.',
-      color: Color(0xFF93B9FF),
+      accentIndex: 2,
     ),
   ];
 
@@ -271,12 +280,18 @@ class _JobPromoCarouselPlaceholderState
           onPageChanged: (page) => setState(() => _page = page),
           itemBuilder: (context, index) {
             final slide = _slides[index];
+            final colors = context.appColors;
+            final endColor = switch (slide.accentIndex) {
+              0 => colors.heroGradientEnd,
+              1 => colors.primaryDeep,
+              _ => colors.teal,
+            };
             return Padding(
               padding: const EdgeInsets.fromLTRB(7, 14, 7, 8),
               child: Container(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [InternGoTheme.primaryDeep, slide.color],
+                    colors: [colors.heroGradientStart, endColor],
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                   ),
@@ -291,7 +306,7 @@ class _JobPromoCarouselPlaceholderState
                       child: Icon(
                         slide.icon,
                         size: 150,
-                        color: Colors.white.withValues(alpha: 0.13),
+                        color: colors.heroText.withValues(alpha: 0.13),
                       ),
                     ),
                     Padding(
@@ -309,7 +324,7 @@ class _JobPromoCarouselPlaceholderState
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.titleLarge
                                       ?.copyWith(
-                                        color: Colors.white,
+                                        color: colors.heroText,
                                         fontSize: 17,
                                         height: 1.25,
                                       ),
@@ -320,7 +335,7 @@ class _JobPromoCarouselPlaceholderState
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: Colors.white),
+                                      ?.copyWith(color: colors.heroSubtext),
                                 ),
                               ],
                             ),
@@ -328,7 +343,7 @@ class _JobPromoCarouselPlaceholderState
                           const SizedBox(width: 8),
                           Icon(
                             slide.icon,
-                            color: Colors.white.withValues(alpha: 0.9),
+                            color: colors.heroText.withValues(alpha: 0.9),
                             size: 44,
                           ),
                         ],
@@ -341,23 +356,29 @@ class _JobPromoCarouselPlaceholderState
           },
         ),
       ),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          for (var index = 0; index < _slides.length; index++)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-              width: _page == index ? 18 : 6,
-              height: 6,
-              decoration: BoxDecoration(
-                color: _page == index
-                    ? InternGoTheme.primary
-                    : const Color(0xFFB8D5FA),
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-        ],
+      Builder(
+        builder: (context) {
+          final colors = context.appColors;
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var index = 0; index < _slides.length; index++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+                  width: _page == index ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: _page == index
+                        ? colors.primary
+                        : colors.primary.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     ],
   );
@@ -441,24 +462,27 @@ class _JobTypeChip extends StatelessWidget {
   final VoidCallback onSelected;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onSelected(),
-      showCheckmark: false,
-      backgroundColor: Colors.white,
-      selectedColor: InternGoTheme.primary,
-      labelStyle: TextStyle(
-        color: selected ? Colors.white : InternGoTheme.secondaryText,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => onSelected(),
+        showCheckmark: false,
+        backgroundColor: colors.surfaceCard,
+        selectedColor: colors.primary,
+        labelStyle: TextStyle(
+          color: selected ? Theme.of(context).colorScheme.onPrimary : colors.textSecondary,
+          fontWeight: FontWeight.w600,
+        ),
+        side: BorderSide(
+          color: selected ? colors.primary : colors.borderSubtle,
+        ),
       ),
-      side: BorderSide(
-        color: selected ? InternGoTheme.primary : InternGoTheme.border,
-      ),
-    ),
-  );
+    );
+  }
 }
 
 class BrowseCatalogChoiceSheet extends StatefulWidget {

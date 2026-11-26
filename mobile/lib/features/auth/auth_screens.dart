@@ -4,7 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
+import '../../app/theme_provider.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_motion.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../notifications/notification_bell_button.dart';
 import 'auth_models.dart';
 import 'auth_providers.dart';
@@ -169,10 +172,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             FilledButton(
               onPressed: _isSubmitting ? null : _signIn,
               child: _isSubmitting
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const ButtonLoadingDots()
                   : const Text('Đăng nhập'),
             ),
             const Padding(
@@ -367,10 +367,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
             FilledButton(
               onPressed: _isSubmitting ? null : _register,
               child: _isSubmitting
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const ButtonLoadingDots()
                   : const Text('Đăng ký'),
             ),
             TextButton(
@@ -515,10 +512,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
             FilledButton(
               onPressed: _isSubmitting ? null : _submit,
               child: _isSubmitting
-                  ? const SizedBox.square(
-                      dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const ButtonLoadingDots()
                   : Text(_codeSent ? 'Đổi mật khẩu' : 'Gửi mã xác minh'),
             ),
             TextButton(
@@ -538,8 +532,56 @@ class AuthRouterLoadingScreen extends StatelessWidget {
   const AuthRouterLoadingScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      const Scaffold(body: Center(child: CircularProgressIndicator()));
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [colors.heroGradientStart, colors.heroGradientEnd],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colors.navShadow,
+                      blurRadius: 20,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: Text(
+                  'N',
+                  style: TextStyle(
+                    color: colors.heroText,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'InternGo',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 16),
+              const SizedBox(width: 180, child: AppRefreshBar(height: 4)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class AuthErrorScreen extends ConsumerWidget {
@@ -712,6 +754,7 @@ class RoleHomeScreen extends ConsumerWidget {
               onPressed: () => context.push('/conversations'),
               icon: const Icon(Icons.chat_bubble_outline),
             ),
+          const ThemeToggleButton(),
           const NotificationBellButton(),
           IconButton(
             tooltip: 'Đăng xuất',
@@ -754,9 +797,12 @@ class RoleHomeScreen extends ConsumerWidget {
                     childAspectRatio: columns == 1 ? 2.8 : 1.28,
                   ),
                   itemCount: actions.length,
-                  itemBuilder: (context, index) => _RoleHomeActionCard(
-                    action: actions[index],
-                    onTap: () => context.push(actions[index].location),
+                  itemBuilder: (context, index) => StaggeredItem(
+                    index: index,
+                    child: _RoleHomeActionCard(
+                      action: actions[index],
+                      onTap: () => context.push(actions[index].location),
+                    ),
                   ),
                 );
               },
@@ -788,69 +834,79 @@ class _RoleWelcomeCard extends StatelessWidget {
   final UserRole role;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [InternGoTheme.primary, InternGoTheme.primaryDeep],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return FadeSlideIn(
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [colors.heroGradientStart, colors.heroGradientEnd],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'XIN CHÀO, ${greetingName.toUpperCase()}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: colors.heroSubtext,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: colors.heroText,
+                      fontSize: 21,
+                      height: 1.3,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    subtitle,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.heroSubtext,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 14),
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: colors.heroChipBg,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Icon(
+                switch (role) {
+                  UserRole.candidate => Icons.work_outline,
+                  UserRole.recruiter => Icons.space_dashboard_outlined,
+                  UserRole.admin => Icons.admin_panel_settings_outlined,
+                },
+                color: colors.heroText,
+                size: 28,
+              ),
+            ),
+          ],
+        ),
       ),
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'XIN CHÀO, ${greetingName.toUpperCase()}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFFD6E4FF),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleLarge
-                    ?.copyWith(color: Colors.white, fontSize: 21, height: 1.3),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                subtitle,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: const Color(0xFFEAF1FF), height: 1.45),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 14),
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Icon(
-            switch (role) {
-              UserRole.candidate => Icons.work_outline,
-              UserRole.recruiter => Icons.space_dashboard_outlined,
-              UserRole.admin => Icons.admin_panel_settings_outlined,
-            },
-            color: Colors.white,
-            size: 28,
-          ),
-        ),
-      ],
-    ),
-  );
+    );
+  }
 }
 
 class _RoleHomeAction {
@@ -874,43 +930,49 @@ class _RoleHomeActionCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: InkWell(
-      borderRadius: BorderRadius.circular(20),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return PressableScale(
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: InternGoTheme.primarySurface,
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Icon(action.icon, color: InternGoTheme.primary, size: 21),
+      child: Card(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: colors.primarySurface,
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(action.icon, color: colors.primary, size: 21),
+                ),
+                const Spacer(),
+                Text(
+                  action.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  action.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
             ),
-            const Spacer(),
-            Text(
-              action.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 2),
-            Text(
-              action.subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class AuthScaffold extends StatelessWidget {
@@ -926,90 +988,101 @@ class AuthScaffold extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFEEF4FF),
-    body: Stack(
-      children: [
-        Positioned(
-          top: -100,
-          right: -80,
-          child: Container(
-            width: 250,
-            height: 250,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: InternGoTheme.primary.withValues(alpha: 0.10),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Scaffold(
+      backgroundColor: context.isDarkMode
+          ? colors.background
+          : colors.primarySurface,
+      body: Stack(
+        children: [
+          Positioned(
+            top: -100,
+            right: -80,
+            child: Container(
+              width: 250,
+              height: 250,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.primary.withValues(alpha: 0.12),
+              ),
             ),
           ),
-        ),
-        Positioned(
-          bottom: -120,
-          left: -100,
-          child: Container(
-            width: 280,
-            height: 280,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: InternGoTheme.primaryDeep.withValues(alpha: 0.07),
+          Positioned(
+            bottom: -120,
+            left: -100,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: colors.primaryDeep.withValues(alpha: 0.08),
+              ),
             ),
           ),
-        ),
-        SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 440),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 52,
-                            height: 52,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  InternGoTheme.primary,
-                                  InternGoTheme.primaryDeep,
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(17),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x22155EEF),
-                                  blurRadius: 16,
-                                  offset: Offset(0, 8),
+          const Positioned(
+            top: 8,
+            right: 12,
+            child: SafeArea(child: ThemeToggleButton()),
+          ),
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 32, 20, 32),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: FadeSlideIn(
+                    offsetY: 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Center(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 52,
+                                height: 52,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [
+                                      colors.heroGradientStart,
+                                      colors.heroGradientEnd,
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  borderRadius: BorderRadius.circular(17),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: colors.navShadow,
+                                      blurRadius: 16,
+                                      offset: const Offset(0, 8),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            child: const Text(
-                              'N',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 29,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            'InternGo',
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(
-                                  color: InternGoTheme.navy,
-                                  fontSize: 23,
+                                child: Text(
+                                  'N',
+                                  style: TextStyle(
+                                    color: colors.heroText,
+                                    fontSize: 29,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'InternGo',
+                                style: Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(
+                                      color: colors.textHeading,
+                                      fontSize: 23,
+                                    ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
+                        ),
                     const SizedBox(height: 28),
                     Text(
                       title,
@@ -1031,13 +1104,15 @@ class AuthScaffold extends StatelessWidget {
                     ),
                   ],
                 ),
+                  ),
+                ),
               ),
             ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class AuthInlineError extends StatelessWidget {

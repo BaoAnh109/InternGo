@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_models.dart';
 import '../notifications/notification_bell_button.dart';
@@ -81,7 +82,7 @@ class _ConversationListScreenState
         future: _conversations,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const ConversationListSkeleton();
           }
           if (snapshot.hasError) {
             final error = snapshot.error;

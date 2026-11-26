@@ -29,6 +29,7 @@ import '../features/interviews/interview_screens.dart';
 import '../features/admin/admin_audit_screen.dart';
 import '../features/admin/admin_operations_screen.dart';
 import 'theme.dart';
+import 'theme_provider.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refresh = _RouterRefreshNotifier();
@@ -335,9 +336,14 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
+    final themeMode = ref.watch(themeModeProvider);
     return MaterialApp.router(
       title: 'InternGo',
       theme: InternGoTheme.light,
+      darkTheme: InternGoTheme.dark,
+      themeMode: themeMode,
+      themeAnimationDuration: const Duration(milliseconds: 280),
+      themeAnimationCurve: Curves.easeInOutCubic,
       routerConfig: router,
       debugShowCheckedModeBanner: false,
     );

@@ -4,8 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
+import '../../app/theme_provider.dart';
 import '../../core/config/build_environment.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_motion.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_models.dart';
 import '../notifications/notification_bell_button.dart';
@@ -194,18 +197,20 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   @override
   Widget build(BuildContext context) {
     final isGuest = ref.watch(authSessionProvider).asData?.value == null;
+    final colors = context.appColors;
     final actions = <Widget>[
+      ThemeToggleButton(color: colors.heroText),
       if (isGuest)
         IconButton(
           tooltip: 'Đăng nhập',
           onPressed: () => context.go('/login'),
-          icon: const Icon(Icons.login_rounded, color: Colors.white),
+          icon: Icon(Icons.login_rounded, color: colors.heroText),
         ),
-      if (!isGuest) const NotificationBellButton(color: Colors.white),
+      if (!isGuest) NotificationBellButton(color: colors.heroText),
       if (!isGuest)
         PopupMenuButton<_CandidateJobsAction>(
           tooltip: 'Các mục khác',
-          iconColor: Colors.white,
+          iconColor: colors.heroText,
           onSelected: (action) async {
             final route = switch (action) {
               _CandidateJobsAction.profile => '/candidate/profile',
@@ -345,10 +350,7 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                   ),
                   if (snapshot.connectionState == ConnectionState.waiting &&
                       !snapshot.hasData)
-                    const SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: Center(child: CircularProgressIndicator()),
-                    )
+                    const SliverToBoxAdapter(child: JobListSkeleton())
                   else if (snapshot.hasError && !snapshot.hasData)
                     SliverFillRemaining(
                       hasScrollBody: false,
@@ -365,18 +367,24 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                   else ...[
                     if (snapshot.connectionState == ConnectionState.waiting)
                       const SliverToBoxAdapter(
-                        child: LinearProgressIndicator(minHeight: 2),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: AppRefreshBar(height: 3),
+                        ),
                       ),
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       sliver: SliverList.separated(
                         itemCount: jobs.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) => _JobCard(
-                          job: jobs[index],
-                          onTap: () => context.push(
-                            '/candidate/jobs/${jobs[index].id}',
-                            extra: _tab == _JobTab.saved,
+                        itemBuilder: (context, index) => StaggeredItem(
+                          index: index,
+                          child: _JobCard(
+                            job: jobs[index],
+                            onTap: () => context.push(
+                              '/candidate/jobs/${jobs[index].id}',
+                              extra: _tab == _JobTab.saved,
+                            ),
                           ),
                         ),
                       ),
@@ -555,18 +563,24 @@ class _CandidateJobDetailScreenState
   Widget build(BuildContext context) {
     final isGuest = ref.watch(authSessionProvider).asData?.value == null;
     final canSignIn = ref.watch(firebaseClientConfiguredProvider);
+    final colors = context.appColors;
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: InternGoTheme.primaryDeep,
-        foregroundColor: Colors.white,
+        backgroundColor: colors.heroGradientStart,
+        foregroundColor: colors.heroText,
+        iconTheme: IconThemeData(color: colors.heroText),
+        titleTextStyle: Theme.of(context).textTheme.titleLarge?.copyWith(
+          color: colors.heroText,
+        ),
         title: const Text('Chi tiết công việc'),
         actions: [
+          ThemeToggleButton(color: colors.heroText),
           if (isGuest && canSignIn)
             TextButton.icon(
               onPressed: () => context.go('/login'),
               icon: const Icon(Icons.login_rounded),
               label: const Text('Đăng nhập'),
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              style: TextButton.styleFrom(foregroundColor: colors.heroText),
             ),
         ],
       ),
@@ -574,7 +588,7 @@ class _CandidateJobDetailScreenState
         future: _job,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
+            return const DetailPageSkeleton();
           }
           if (snapshot.hasError || snapshot.data == null) {
             return _LoadError(
@@ -642,9 +656,9 @@ class _CandidateJobDetailScreenState
         top: false,
         child: Container(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(top: BorderSide(color: InternGoTheme.border)),
+          decoration: BoxDecoration(
+            color: colors.surfaceCard,
+            border: Border(top: BorderSide(color: colors.borderSubtle)),
           ),
           child: FutureBuilder<JobCardModel>(
             future: _job,
@@ -670,83 +684,94 @@ class _JobDetailHero extends StatelessWidget {
   final JobCardModel job;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [InternGoTheme.primaryDeep, InternGoTheme.primary],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return FadeSlideIn(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [colors.heroGradientStart, colors.heroGradientEnd],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 46,
-              height: 46,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.17),
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: Colors.white24),
+            Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: colors.heroChipBg,
+                    borderRadius: BorderRadius.circular(15),
+                    border: Border.all(color: colors.heroChipBorder),
+                  ),
+                  child: Text(
+                    job.displayCompanyName.isEmpty
+                        ? 'I'
+                        : job.displayCompanyName[0].toUpperCase(),
+                    style: TextStyle(
+                      color: colors.heroText,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    job.displayCompanyName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: colors.heroText,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 22),
+            Text(
+              job.displayTitle,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: colors.heroText,
+                fontSize: 24,
               ),
-              child: Text(
-                job.displayCompanyName.isEmpty
-                    ? 'I'
-                    : job.displayCompanyName[0].toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w700,
+            ),
+            const SizedBox(height: 14),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _HeroBadge(label: _catalogLabel(job.jobTypeKey)),
+                _HeroBadge(label: _catalogLabel(job.workModeKey)),
+              ].where((badge) => badge.label.isNotEmpty).toList(growable: false),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              job.salaryLabel,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                color: colors.heroText,
+                fontSize: 22,
+              ),
+            ),
+            if (job.salaryPeriodKey != null)
+              Text(
+                _catalogLabel(job.salaryPeriodKey),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.heroSubtext,
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                job.displayCompanyName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(color: Colors.white),
-              ),
-            ),
           ],
         ),
-        const SizedBox(height: 22),
-        Text(
-          job.displayTitle,
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(color: Colors.white, fontSize: 24),
-        ),
-        const SizedBox(height: 14),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _HeroBadge(label: _catalogLabel(job.jobTypeKey)),
-            _HeroBadge(label: _catalogLabel(job.workModeKey)),
-          ].where((badge) => badge.label.isNotEmpty).toList(growable: false),
-        ),
-        const SizedBox(height: 18),
-        Text(
-          job.salaryLabel,
-          style: Theme.of(context).textTheme.headlineMedium
-              ?.copyWith(color: Colors.white, fontSize: 22),
-        ),
-        if (job.salaryPeriodKey != null)
-          Text(
-            _catalogLabel(job.salaryPeriodKey),
-            style: Theme.of(context).textTheme.bodySmall
-                ?.copyWith(color: Colors.white70),
-          ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 }
 
 class _HeroBadge extends StatelessWidget {
@@ -755,22 +780,25 @@ class _HeroBadge extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.16),
-      borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: Colors.white30),
-    ),
-    child: Text(
-      label,
-      style: const TextStyle(
-        color: Colors.white,
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: colors.heroChipBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: colors.heroChipBorder),
       ),
-    ),
-  );
+      child: Text(
+        label,
+        style: TextStyle(
+          color: colors.heroText,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
 }
 
 class _JobFactCard extends StatelessWidget {
@@ -814,17 +842,19 @@ class _FactRow extends StatelessWidget {
   final String value;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: InternGoTheme.primarySurface,
-          borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: colors.primarySurface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, size: 19, color: colors.primary),
         ),
-        child: Icon(icon, size: 19, color: InternGoTheme.primary),
-      ),
       const SizedBox(width: 12),
       Expanded(
         child: Column(
@@ -836,7 +866,8 @@ class _FactRow extends StatelessWidget {
         ),
       ),
     ],
-  );
+    );
+  }
 }
 
 String _catalogLabel(String? key) {
@@ -871,112 +902,120 @@ class _JobCard extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Card(
-    child: InkWell(
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return PressableScale(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      child: Card(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(
-                    color: InternGoTheme.primarySurface,
-                    borderRadius: BorderRadius.circular(15),
-                  ),
-                  child: const Icon(
-                    Icons.business_outlined,
-                    color: InternGoTheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    job.displayCompanyName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelLarge
-                        ?.copyWith(color: InternGoTheme.primary),
-                  ),
-                ),
-                const Icon(
-                  Icons.chevron_right,
-                  color: InternGoTheme.secondaryText,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              job.displayTitle,
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              children: [
-                _JobMetadata(
-                  icon: Icons.location_on_outlined,
-                  label: job.location ?? 'Địa điểm linh hoạt',
-                ),
-                _JobMetadata(
-                  icon: Icons.payments_outlined,
-                  label: job.salaryLabel,
-                ),
-              ],
-            ),
-            if (job.skills.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: job.skills
-                    .take(4)
-                    .map((skill) => Chip(label: Text(skill)))
-                    .toList(growable: false),
-              ),
-            ],
-            if (job.matchReasons.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF3),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
+                Row(
                   children: [
-                    const Icon(
-                      Icons.check_circle_outline,
-                      size: 17,
-                      color: InternGoTheme.success,
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: colors.primarySurface,
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                      child: Icon(
+                        Icons.business_outlined,
+                        color: colors.primary,
+                      ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        job.matchReasons.first,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: InternGoTheme.success),
+                        job.displayCompanyName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: colors.primary,
+                        ),
                       ),
+                    ),
+                    Icon(
+                      Icons.chevron_right,
+                      color: colors.textSecondary,
                     ),
                   ],
                 ),
-              ),
-            ],
-          ],
+                const SizedBox(height: 12),
+                Text(
+                  job.displayTitle,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    _JobMetadata(
+                      icon: Icons.location_on_outlined,
+                      label: job.location ?? 'Địa điểm linh hoạt',
+                    ),
+                    _JobMetadata(
+                      icon: Icons.payments_outlined,
+                      label: job.salaryLabel,
+                    ),
+                  ],
+                ),
+                if (job.skills.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: job.skills
+                        .take(4)
+                        .map((skill) => Chip(label: Text(skill)))
+                        .toList(growable: false),
+                  ),
+                ],
+                if (job.matchReasons.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.successSurface,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: 17,
+                          color: colors.success,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            job.matchReasons.first,
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.success,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _JobMetadata extends StatelessWidget {
@@ -986,10 +1025,12 @@ class _JobMetadata extends StatelessWidget {
   final String label;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, size: 16, color: InternGoTheme.secondaryText),
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: colors.textSecondary),
       const SizedBox(width: 5),
       Flexible(
         child: Text(
@@ -1000,7 +1041,8 @@ class _JobMetadata extends StatelessWidget {
         ),
       ),
     ],
-  );
+    );
+  }
 }
 
 class _DetailSection extends StatelessWidget {
@@ -1043,10 +1085,10 @@ class _EmptyJobs extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.work_outline,
               size: 44,
-              color: InternGoTheme.secondaryText,
+              color: context.appColors.textSecondary,
             ),
             const SizedBox(height: 16),
             Text(
@@ -1080,10 +1122,10 @@ class _LoadError extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.cloud_off_outlined,
             size: 44,
-            color: InternGoTheme.warning,
+            color: context.appColors.warning,
           ),
           const SizedBox(height: 16),
           Text(message, textAlign: TextAlign.center),

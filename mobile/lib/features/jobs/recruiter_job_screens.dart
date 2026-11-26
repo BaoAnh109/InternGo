@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import '../company/company_providers.dart';
@@ -129,7 +130,7 @@ class _RecruiterJobsScreenState extends ConsumerState<RecruiterJobsScreen> {
             label: const Text('Tạo tin'),
           ),
     body: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const JobListSkeleton()
         : _error != null && _companies.isEmpty
         ? _JobManagementMessage(message: _error!, onRetry: _load)
         : _companies.isEmpty
@@ -464,7 +465,7 @@ class _RecruiterJobEditorScreenState
         title: Text(_job == null ? 'Tạo bản nháp' : 'Chỉnh sửa tin'),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const DetailPageSkeleton()
           : Form(
               key: _formKey,
               child: ListView(
