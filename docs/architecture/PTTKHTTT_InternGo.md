@@ -716,3 +716,157 @@ erDiagram
 ### 8.2. Yêu cầu phi chức năng & Vận hành trên hạ tầng giới hạn (256 MB RAM)
 - **Tối ưu bộ nhớ Node.js (`backend/Dockerfile`):** Giới hạn V8 heap `NODE_OPTIONS="--max-old-space-size=144"`, `DB_POOL_MAX=2`, bỏ log healthcheck ở `pinoHttp`, giới hạn song song render PDF (`createConcurrencyLimiter(2)`).
 - **Khả năng tách dịch vụ:** Hỗ trợ chạy tách biệt `interngo-api` (`RUN_SCHEDULER=false`) và `interngo-worker` (`node dist/worker.js`) dùng chung PostgreSQL Advisory Lock để không chạy trùng tác vụ nền.
+
+---
+
+## 9. Sơ đồ Nghiệp vụ Mở rộng Mới nhất (ATS Thực tế & OTP Đa mục đích)
+
+> Phần này cập nhật toàn bộ luồng nghiệp vụ mới đã được triển khai và kiểm chứng trên nhánh `main` (PR #10, PR #11, PR #12): **Employer KYC**, **Analytics KPIs & ViewCount**, **Talent Sourcing**, **Advanced Filters & Job Alerts**, **Screening Questions & CV Auto-Parse**, và **OTP Đa mục đích**.
+
+### 9.1. Sơ đồ Use Case Nghiệp vụ Mở rộng
+
+```mermaid
+flowchart LR
+    Guest(["Khách"])
+    Cand(["Ứng viên"])
+    Rec(["Nhà tuyển dụng"])
+    Adm(["Quản trị viên"])
+    Sys(["Hệ thống & Brevo/FCM"])
+
+    subgraph AuthOTP["Phân hệ Bảo mật & OTP Đa mục đích"]
+        UC_VerifyEmail(["Xác thực Email qua OTP\n(EMAIL_VERIFY)"])
+        UC_ChangePass(["Đổi mật khẩu qua OTP\n(SENSITIVE_ACTION)"])
+        UC_ResetPass(["Quên mật khẩu + Cooldown 60s\n(PASSWORD_RESET)"])
+    end
+
+    subgraph ATS["Phân hệ ATS & Tuyển dụng Nâng cao"]
+        UC_BrowseAdv(["Lọc lương tối thiểu & Sắp xếp\n(salaryMin, salary_desc)"])
+        UC_JobAlerts(["Quản lý Job Alerts tự động"])
+        UC_OpenWork(["Bật/Tắt Open to Work & Gợi ý điền từ CV"])
+        UC_Screening(["Tạo/Trả lời Câu hỏi sàng lọc"])
+        UC_Talent(["Tìm kiếm ứng viên & Mời ứng tuyển"])
+        UC_KYC(["Gửi hồ sơ KYC doanh nghiệp"])
+        UC_KPI(["Xem Dashboard KPI & Lượt xem tin"])
+    end
+
+    subgraph AdminOps["Phân hệ Kiểm duyệt & Vận hành"]
+        UC_VerifyKYC(["Duyệt / Từ chối KYC doanh nghiệp"])
+        UC_AdminKPI(["Xem KPI toàn hệ thống"])
+    end
+
+    subgraph AutoSys["Tác nhân Hệ thống"]
+        UC_MatchAlert(["Khớp JobAlert khi đăng tin -> Push FCM"])
+        UC_SendOtp(["Sinh HMAC-SHA256 OTP & Gửi qua Brevo/Log"])
+    end
+
+    Guest --> UC_BrowseAdv
+    Guest --> UC_ResetPass
+
+    Cand --> UC_VerifyEmail
+    Cand --> UC_ChangePass
+    Cand --> UC_BrowseAdv
+    Cand --> UC_JobAlerts
+    Cand --> UC_OpenWork
+    Cand --> UC_Screening
+
+    Rec --> UC_VerifyEmail
+    Rec --> UC_ChangePass
+    Rec --> UC_KYC
+    Rec --> UC_KPI
+    Rec --> UC_Talent
+    Rec --> UC_Screening
+
+    Adm --> UC_VerifyKYC
+    Adm --> UC_AdminKPI
+    Adm --> UC_ChangePass
+
+    Sys --> UC_MatchAlert
+    Sys --> UC_SendOtp
+```
+
+### 9.2. Sơ đồ Hoạt động Luồng Xác thực OTP Đa mục đích (`EMAIL_VERIFY` / `SENSITIVE_ACTION` / `PASSWORD_RESET`)
+
+```mermaid
+flowchart TD
+    Start(["Người dùng yêu cầu mã OTP"]) --> CheckRate{"Kiểm tra Rate Limit\n<= 3 lần/h/email\n<= 10 lần/15p/IP\nCooldown >= 60s?"}
+    CheckRate -- "Vi phạm" --> Err429["Trả 429 OTP_REQUEST_LIMITED / OTP_RESEND_TOO_SOON"]
+    CheckRate -- "Hợp lệ" --> GenOTP["Sinh mã 6 chữ số ngẫu nhiên\nHash HMAC-SHA256 + TTL 5 phút\nVô hiệu hóa mã cũ cùng purpose"]
+    GenOTP --> MailMode{"OTP_MAILER_MODE /\nNODE_ENV"}
+    MailMode -- "log / development" --> LogOTP["Ghi log OTP ra server logger"]
+    MailMode -- "brevo / production" --> SendBrevo["Gửi email qua Brevo API\n(Template theo purpose)"]
+    SendBrevo -- "Lỗi mạng / reject" --> Invalidate["Hủy challenge + Log lỗi"]
+    SendBrevo -- "Thành công" --> Cooldown["Mobile bắt đầu đếm ngược 60s\nCho phép Gửi lại hoặc Đổi email"]
+    LogOTP --> Cooldown
+    Cooldown --> Submit["Người dùng nhập mã OTP 6 số"]
+    Submit --> VerifyTx["PostgreSQL Transaction + pg_advisory_xact_lock\nSo sánh timingSafeEqual (tối đa 5 lần sai)"]
+    VerifyTx -- "Sai / Hết hạn" --> IncAttempt["Tăng attempts / Trả 422 hoặc 429"]
+    VerifyTx -- "Đúng" --> Action{"Mục đích OTP?"}
+    Action -- "EMAIL_VERIFY" --> MarkEmail["Cập nhật User.emailVerifiedAt = now()"]
+    Action -- "PASSWORD_RESET / SENSITIVE_ACTION" --> UpdatePass["Firebase updatePassword()\n+ revokeRefreshTokens()"]
+    MarkEmail --> Done(["Hoàn tất & làm mới phiên"])
+    UpdatePass --> Done
+```
+
+### 9.3. Sơ đồ Tuần tự Talent Sourcing, Job Alerts & Screening Questions
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Cand as Ứng viên
+    actor Rec as Nhà tuyển dụng
+    participant API as Backend API
+    participant DB as PostgreSQL
+    participant FCM as Push Notification
+
+    rect rgb(235, 245, 255)
+        Note over Cand,FCM: 1. Job Alerts & Đăng tin kèm Câu hỏi sàng lọc
+        Cand->>API: POST /v1/job-alerts (keyword, workMode, salaryMin)
+        API->>DB: Lưu JobAlert
+        Rec->>API: POST /v1/jobs (kèm screeningQuestions tối đa 5 câu)
+        Rec->>API: POST /v1/jobs/:id/publish
+        API->>DB: Cập nhật ACTIVE + Truy vấn JobAlert khớp điều kiện
+        API->>DB: Tạo Notification (JOB_ALERT) + OutboxEvent
+        API-->>FCM: Gửi Push thông báo việc làm mới cho Ứng viên
+    end
+
+    rect rgb(240, 250, 240)
+        Note over Cand,FCM: 2. Talent Sourcing (Tìm & Mời ứng viên Open-to-Work)
+        Cand->>API: PATCH /v1/candidate/profile (isOpenToWork = true)
+        Rec->>API: GET /v1/recruiter/candidates?q=...&openToWorkOnly=true
+        API-->>Rec: Danh sách ứng viên đang mở tìm việc + kỹ năng
+        Rec->>API: POST /v1/recruiter/candidates/:userId/invite (jobId, message)
+        API->>DB: Tạo/Mở Conversation + ChatMessage + Notification
+        API-->>FCM: Gửi Push + Tin nhắn mời ứng tuyển tới Ứng viên
+    end
+
+    rect rgb(255, 245, 235)
+        Note over Cand,API: 3. CV Auto-Parse & Ứng tuyển có Screening Answers
+        Cand->>API: POST /v1/candidate/profile/cv-parse (CV PDF / rawText)
+        API-->>Cand: Gợi ý email, SĐT, giới thiệu & danh sách kỹ năng khớp
+        Cand->>API: POST /v1/jobs/:id/applications (screeningAnswers[])
+        API->>DB: Kiểm tra đủ câu hỏi required + Tạo ApplicationSnapshot PDF
+    end
+```
+
+### 9.4. Sơ đồ Tuần tự Xác thực Doanh nghiệp (Employer KYC) & Badge Uy tín
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Rec as Nhà tuyển dụng
+    actor Adm as Quản trị viên
+    actor Cand as Ứng viên
+    participant API as Backend API
+    participant DB as PostgreSQL
+
+    Rec->>API: POST /v1/companies/:id/verification (taxCode, note)
+    API->>DB: Company.verificationStatus = PENDING
+    Adm->>API: GET /v1/admin/companies?verificationStatus=PENDING
+    API-->>Adm: Hàng đợi hồ sơ doanh nghiệp chờ duyệt
+    Adm->>API: PATCH /v1/admin/companies/:id/verification (decision: VERIFIED | REJECTED)
+    API->>DB: Cập nhật verificationStatus, verifiedAt, verifiedById + AuditLog
+    Cand->>API: GET /v1/jobs & GET /v1/jobs/:id
+    API->>DB: Tăng Job.viewCount + Trả company.verificationStatus = VERIFIED
+    API-->>Cand: Hiển thị huy hiệu "Đã xác thực" & số lượt xem tin
+```
+
