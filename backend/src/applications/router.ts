@@ -55,9 +55,16 @@ const ProcessInput = z.object({
   }
 });
 
+const ScreeningAnswerInput = z.object({
+  questionId: z.string().trim().min(1).max(64),
+  question: z.string().trim().min(1).max(500).optional(),
+  answer: z.string().trim().max(2000),
+}).strict();
+
 const ApplyInput = z.object({
   documentSource: z.enum(['PRIMARY_CV', 'ELECTRONIC_PROFILE']),
   shareConsentAccepted: z.boolean().optional(),
+  screeningAnswers: z.array(ScreeningAnswerInput).max(5).optional(),
 }).strict();
 
 const IdempotencyKey = z.string().trim().min(16).max(128);
@@ -97,6 +104,9 @@ function mapApplication(application: ApplicationWithDetails) {
     submittedAt: application.submittedAt,
     reasonCode: application.terminalReasonCode,
     reasonDetail: application.terminalReasonDetail,
+    screeningAnswers: Array.isArray((application as { screeningAnswers?: unknown }).screeningAnswers)
+      ? (application as { screeningAnswers: unknown[] }).screeningAnswers
+      : [],
     statusHistory: application.statusHistory.map((item) => ({
       fromStatus: item.fromStatus,
       toStatus: item.toStatus,
@@ -280,6 +290,7 @@ export function createApplicationsRouter(options: {
       select: {
         id: true,
         companyId: true,
+        screeningQuestions: true,
         company: {
           select: {
             recruiters: {
@@ -294,6 +305,30 @@ export function createApplicationsRouter(options: {
     if (!job || !recruiterUserId) {
       throw new HttpError(409, 'JOB_NOT_ACCEPTING_APPLICATIONS', 'The Job is not currently accepting Applications.');
     }
+
+    const jobQuestions = Array.isArray(job.screeningQuestions)
+      ? (job.screeningQuestions as Array<{ id?: string; question?: string; required?: boolean }>)
+      : [];
+    const providedAnswers = input.screeningAnswers ?? [];
+    for (const q of jobQuestions) {
+      if (q.required) {
+        const match = providedAnswers.find((a) => a.questionId === q.id && a.answer.trim().length > 0);
+        if (!match) {
+          throw new HttpError(400, 'VALIDATION_ERROR', `Required screening question "${q.question ?? q.id}" must be answered.`, {
+            field: 'screeningAnswers',
+            questionId: q.id,
+          });
+        }
+      }
+    }
+    const normalizedAnswers = providedAnswers.map((a) => {
+      const q = jobQuestions.find((item) => item.id === a.questionId);
+      return {
+        questionId: a.questionId,
+        question: a.question ?? q?.question ?? a.questionId,
+        answer: a.answer.trim(),
+      };
+    });
 
     const profile = await options.prisma.candidateProfile.findUnique({
       where: { userId: candidateUserId },
@@ -376,6 +411,7 @@ export function createApplicationsRouter(options: {
             jobId,
             status: 'SUBMITTED',
             idempotencyKey: key,
+            ...(normalizedAnswers.length > 0 ? { screeningAnswers: normalizedAnswers } : {}),
             statusHistory: {
               create: {
                 fromStatus: null,

@@ -45,9 +45,17 @@ type CompanyData = {
   contactPhone: string;
   website: string | null;
   taxCode: string | null;
+  verificationStatus: string;
+  verificationNote: string | null;
+  verifiedAt: Date | null;
   logoFileId: string | null;
   coverFileId: string | null;
 };
+
+const CompanyVerificationSubmitInput = z.object({
+  taxCode: requiredText(100),
+  note: z.string().trim().max(1000).nullable().optional(),
+}).strict();
 
 function requestId(response: Response): string {
   return String(response.getHeader('X-Request-Id') ?? 'unknown');
@@ -70,6 +78,9 @@ function mapPrivateCompany(company: CompanyData) {
     phone: company.contactPhone,
     website: company.website,
     taxCode: company.taxCode,
+    verificationStatus: company.verificationStatus,
+    verificationNote: company.verificationNote,
+    verifiedAt: company.verifiedAt,
     logoFileId: company.logoFileId,
     coverFileId: company.coverFileId,
   };
@@ -83,6 +94,8 @@ function mapPublicCompany(company: CompanyData) {
     description: company.description,
     address: company.address,
     website: company.website,
+    verificationStatus: company.verificationStatus,
+    verifiedAt: company.verifiedAt,
     logoFileId: company.logoFileId,
     coverFileId: company.coverFileId,
   };
@@ -280,6 +293,44 @@ export function createCompaniesRouter(options: {
     };
     const company = await options.prisma.company.update({ where: { id: companyId }, data });
     response.json({ success: true, data: mapPrivateCompany(company), requestId: requestId(response) });
+  });
+
+  router.post('/v1/companies/:companyId/verification', identity, account, recruiter, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Company database is not configured.');
+    const companyId = z.uuid().parse(request.params.companyId);
+    const input = CompanyVerificationSubmitInput.parse(request.body);
+    const userId = requireUserId(request);
+    const ownedCompany = await options.prisma.company.findFirst({
+      where: { id: companyId, recruiters: { some: { recruiterUserId: userId, endedAt: null } } },
+      select: { id: true, verificationStatus: true },
+    });
+    if (!ownedCompany) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Company was not found.');
+
+    const updated = await options.prisma.$transaction(async (transaction) => {
+      const company = await transaction.company.update({
+        where: { id: companyId },
+        data: {
+          taxCode: input.taxCode,
+          verificationStatus: 'PENDING',
+          verificationNote: input.note ?? null,
+          verifiedAt: null,
+          verifiedById: null,
+        },
+      });
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: userId,
+          action: 'COMPANY_VERIFICATION_SUBMITTED',
+          resourceType: 'Company',
+          resourceId: companyId,
+          reason: input.note ?? `Submitted tax code ${input.taxCode}`,
+          requestId: requestId(response),
+          metadata: { taxCode: input.taxCode },
+        },
+      });
+      return company;
+    });
+    response.json({ success: true, data: mapPrivateCompany(updated), requestId: requestId(response) });
   });
 
   return router;

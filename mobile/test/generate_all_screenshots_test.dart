@@ -188,6 +188,8 @@ class _MockJobsRepo extends Fake implements JobsRepository {
     String? location,
     String? jobType,
     String? workMode,
+    num? salaryMin,
+    String sort = 'newest',
     int page = 1,
   }) async => JobPageModel(
     items: _sampleJobs,
@@ -617,6 +619,7 @@ class _MockAdminRepo extends AdminRepository {
   Future<ApiListResult> searchCompanies({
     required String token,
     String query = '',
+    String? verificationStatus,
     int page = 1,
     int pageSize = 20,
   }) async => const ApiListResult(

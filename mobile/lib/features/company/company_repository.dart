@@ -50,4 +50,18 @@ class CompanyRepository {
     );
     return result.items;
   }
+
+  Future<Map<String, dynamic>> submitVerification({
+    required String token,
+    required String companyId,
+    required String taxCode,
+    String? note,
+  }) => _api.postObject(
+    'v1/companies/$companyId/verification',
+    idToken: token,
+    body: {
+      'taxCode': taxCode,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    },
+  );
 }

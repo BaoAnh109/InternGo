@@ -82,6 +82,7 @@ class _DirectoryRepository extends AdminRepository {
   Future<ApiListResult> searchCompanies({
     required String token,
     String query = '',
+    String? verificationStatus,
     int page = 1,
     int pageSize = 20,
   }) async => const ApiListResult(

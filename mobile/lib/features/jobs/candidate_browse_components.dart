@@ -582,11 +582,13 @@ class BrowseResultsHeading extends StatelessWidget {
   const BrowseResultsHeading({
     required this.title,
     required this.resultCount,
+    this.trailing,
     super.key,
   });
 
   final String title;
   final int? resultCount;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -601,6 +603,7 @@ class BrowseResultsHeading extends StatelessWidget {
             '$resultCount việc làm',
             style: Theme.of(context).textTheme.bodySmall,
           ),
+        if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     ),
   );

@@ -11,15 +11,37 @@ class AdminRepository {
   Future<ApiListResult> searchCompanies({
     required String token,
     String query = '',
+    String? verificationStatus,
     int page = 1,
     int pageSize = 20,
-  }) => _search(
+  }) => _api.getList(
     'v1/admin/companies',
-    token: token,
-    query: query,
-    page: page,
-    pageSize: pageSize,
+    idToken: token,
+    queryParameters: {
+      'page': page,
+      'pageSize': pageSize,
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      if (verificationStatus != null && verificationStatus.isNotEmpty)
+        'verificationStatus': verificationStatus,
+    },
   );
+
+  Future<Map<String, dynamic>> verifyCompany({
+    required String token,
+    required String companyId,
+    required String decision,
+    String? note,
+  }) => _api.patchObject(
+    'v1/admin/companies/$companyId/verification',
+    idToken: token,
+    body: {
+      'decision': decision,
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    },
+  );
+
+  Future<Map<String, dynamic>> analytics({required String token}) =>
+      _api.getObject('v1/admin/analytics', idToken: token);
 
   Future<ApiListResult> searchRecruiters({
     required String token,

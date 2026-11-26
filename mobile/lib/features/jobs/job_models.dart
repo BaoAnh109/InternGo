@@ -1,5 +1,30 @@
 import '../../core/network/api_client.dart';
 
+class ScreeningQuestionModel {
+  const ScreeningQuestionModel({
+    required this.id,
+    required this.question,
+    this.required = false,
+  });
+
+  final String id;
+  final String question;
+  final bool required;
+
+  factory ScreeningQuestionModel.fromJson(Map<String, dynamic> json) =>
+      ScreeningQuestionModel(
+        id: json['id'] as String? ?? '',
+        question: json['question'] as String? ?? '',
+        required: json['required'] == true,
+      );
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'question': question,
+    'required': required,
+  };
+}
+
 class JobCardModel {
   const JobCardModel({
     required this.id,
@@ -15,6 +40,9 @@ class JobCardModel {
     required this.salaryPeriodKey,
     required this.applicationDeadline,
     required this.skills,
+    this.companyVerificationStatus = 'UNVERIFIED',
+    this.viewCount = 0,
+    this.screeningQuestions = const [],
     this.matchReasons = const [],
     this.isSaved,
   });
@@ -32,8 +60,13 @@ class JobCardModel {
   final String? salaryPeriodKey;
   final DateTime applicationDeadline;
   final List<String> skills;
+  final String companyVerificationStatus;
+  final int viewCount;
+  final List<ScreeningQuestionModel> screeningQuestions;
   final List<String> matchReasons;
   final bool? isSaved;
+
+  bool get isCompanyVerified => companyVerificationStatus == 'VERIFIED';
 
   String get displayTitle =>
       stripBracketedMetadata(title, fallback: 'Vị trí đang tuyển');
@@ -80,6 +113,14 @@ class JobCardModel {
       salaryPeriodKey: json['salaryPeriodKey'] as String?,
       applicationDeadline: deadline,
       skills: skillNames,
+      companyVerificationStatus:
+          companyMap['verificationStatus'] as String? ?? 'UNVERIFIED',
+      viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
+      screeningQuestions: (json['screeningQuestions'] as List? ?? const [])
+          .whereType<Map>()
+          .map((q) => ScreeningQuestionModel.fromJson(Map<String, dynamic>.from(q)))
+          .where((q) => q.id.isNotEmpty && q.question.isNotEmpty)
+          .toList(growable: false),
       matchReasons: matchReasons is List
           ? matchReasons.whereType<String>().toList(growable: false)
           : const [],

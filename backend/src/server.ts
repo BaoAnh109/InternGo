@@ -21,6 +21,7 @@ import { createInterviewsRouter } from './interviews/router.js';
 import { createChatRouter } from './chat/router.js';
 import { createChatSocketServer, disconnectUserSockets, userSocketRoom } from './chat/socket.js';
 import { createNotificationsRouter } from './notifications/router.js';
+import { createRecruiterAtsRouter } from './recruiter/ats-router.js';
 import { createReportsRouter } from './reports/router.js';
 import { createAdminRouter } from './admin/router.js';
 
@@ -65,6 +66,10 @@ async function main(): Promise<void> {
     prisma,
     identityVerifier: firebase,
     catalogs: config.catalogs,
+  }));
+  apiRouter.use(createRecruiterAtsRouter({
+    prisma,
+    identityVerifier: firebase,
   }));
   apiRouter.use(createJobsRouter({
     prisma,

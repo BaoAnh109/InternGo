@@ -13,6 +13,8 @@ class JobsRepository {
     String? location,
     String? jobType,
     String? workMode,
+    num? salaryMin,
+    String sort = 'newest',
     int page = 1,
   }) async {
     final result = await _api.getList(
@@ -27,6 +29,8 @@ class JobsRepository {
           'location': location.trim(),
         if (jobType != null && jobType.isNotEmpty) 'jobType': jobType,
         if (workMode != null && workMode.isNotEmpty) 'workMode': workMode,
+        if (salaryMin != null && salaryMin > 0) 'salaryMin': salaryMin,
+        if (sort != 'newest') 'sort': sort,
       },
     );
     return JobPageModel.fromApi(result);
@@ -121,4 +125,65 @@ class JobsRepository {
 
   Future<Map<String, dynamic>> catalogs({required String token}) =>
       _api.getObject('v1/catalogs', idToken: token);
+
+  Future<List<Map<String, dynamic>>> jobAlerts({required String token}) =>
+      _api.getItems('v1/job-alerts', idToken: token);
+
+  Future<Map<String, dynamic>> createJobAlert({
+    required String token,
+    required String name,
+    String? keyword,
+    String? workModeKey,
+    String? jobTypeKey,
+    int? salaryMin,
+  }) => _api.postObject(
+    'v1/job-alerts',
+    idToken: token,
+    body: {
+      'name': name.trim(),
+      if (keyword != null && keyword.trim().isNotEmpty)
+        'keyword': keyword.trim(),
+      if (workModeKey != null && workModeKey.isNotEmpty)
+        'workModeKey': workModeKey,
+      if (jobTypeKey != null && jobTypeKey.isNotEmpty)
+        'jobTypeKey': jobTypeKey,
+      if (salaryMin != null && salaryMin > 0) 'salaryMin': salaryMin,
+    },
+  );
+
+  Future<void> deleteJobAlert({
+    required String token,
+    required String alertId,
+  }) => _api.deleteEmpty('v1/job-alerts/$alertId', idToken: token);
+
+  Future<Map<String, dynamic>> recruiterAnalytics({required String token}) =>
+      _api.getObject('v1/recruiter/analytics', idToken: token);
+
+  Future<List<Map<String, dynamic>>> searchCandidates({
+    required String token,
+    String? keyword,
+    bool openToWorkOnly = true,
+  }) => _api.getItems(
+    'v1/recruiter/candidates',
+    idToken: token,
+    queryParameters: {
+      if (keyword != null && keyword.trim().isNotEmpty) 'q': keyword.trim(),
+      'openToWorkOnly': openToWorkOnly,
+    },
+  );
+
+  Future<Map<String, dynamic>> inviteCandidate({
+    required String token,
+    required String candidateUserId,
+    required String jobId,
+    String? message,
+  }) => _api.postObject(
+    'v1/recruiter/candidates/$candidateUserId/invite',
+    idToken: token,
+    body: {
+      'jobId': jobId,
+      if (message != null && message.trim().isNotEmpty)
+        'message': message.trim(),
+    },
+  );
 }
