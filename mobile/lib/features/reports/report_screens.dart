@@ -395,32 +395,14 @@ class _AdminReportDetailScreenState
   }
 
   Future<void> _dismiss() async {
-    final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Đóng báo cáo'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(labelText: 'Lý do đóng'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-            child: const Text('Xác nhận'),
-          ),
-        ],
+      builder: (_) => const _ReasonPromptDialog(
+        title: 'Đóng báo cáo',
+        labelText: 'Lý do đóng',
+        confirmLabel: 'Xác nhận',
       ),
     );
-    controller.dispose();
     if (reason == null || reason.trim().isEmpty) return;
     await _run(
       (token) => ref
@@ -430,35 +412,15 @@ class _AdminReportDetailScreenState
   }
 
   Future<void> _showEvidence(Map<String, dynamic> file) async {
-    final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Mở chứng cứ riêng tư'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(labelText: 'Lý do hỗ trợ'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                Navigator.of(dialogContext).pop(controller.text.trim());
-              }
-            },
-            child: const Text('Mở chứng cứ'),
-          ),
-        ],
+      builder: (_) => const _ReasonPromptDialog(
+        title: 'Mở chứng cứ riêng tư',
+        labelText: 'Lý do hỗ trợ',
+        confirmLabel: 'Mở chứng cứ',
+        requireNonEmpty: true,
       ),
     );
-    controller.dispose();
     if (reason == null || reason.trim().isEmpty || !mounted) return;
     try {
       final bytes = await ref
@@ -490,35 +452,15 @@ class _AdminReportDetailScreenState
   Future<void> _openCaseChat(ReportModel report) async {
     final conversationId = report.caseConversationId;
     if (conversationId == null) return;
-    final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Đọc hội thoại theo hồ sơ vụ việc'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          minLines: 2,
-          maxLines: 4,
-          decoration: const InputDecoration(labelText: 'Lý do hỗ trợ'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
-                Navigator.of(dialogContext).pop(controller.text.trim());
-              }
-            },
-            child: const Text('Đọc chỉ xem'),
-          ),
-        ],
+      builder: (_) => const _ReasonPromptDialog(
+        title: 'Đọc hội thoại theo hồ sơ vụ việc',
+        labelText: 'Lý do hỗ trợ',
+        confirmLabel: 'Đọc chỉ xem',
+        requireNonEmpty: true,
       ),
     );
-    controller.dispose();
     if (reason == null || reason.trim().isEmpty || !mounted) return;
     await context.push(
       '/admin/reports/${report.id}/conversations/$conversationId',
@@ -853,4 +795,57 @@ String _caseDate(Object? value) {
   final date = DateTime.tryParse(value)?.toLocal();
   if (date == null) return '—';
   return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+}
+
+class _ReasonPromptDialog extends StatefulWidget {
+  const _ReasonPromptDialog({
+    required this.title,
+    required this.labelText,
+    required this.confirmLabel,
+    this.requireNonEmpty = false,
+  });
+
+  final String title;
+  final String labelText;
+  final String confirmLabel;
+  final bool requireNonEmpty;
+
+  @override
+  State<_ReasonPromptDialog> createState() => _ReasonPromptDialogState();
+}
+
+class _ReasonPromptDialogState extends State<_ReasonPromptDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _controller,
+      autofocus: true,
+      minLines: 2,
+      maxLines: 4,
+      decoration: InputDecoration(labelText: widget.labelText),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final text = _controller.text.trim();
+          if (widget.requireNonEmpty && text.isEmpty) return;
+          Navigator.of(context).pop(text);
+        },
+        child: Text(widget.confirmLabel),
+      ),
+    ],
+  );
 }
