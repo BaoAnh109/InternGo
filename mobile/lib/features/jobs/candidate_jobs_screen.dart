@@ -505,12 +505,17 @@ class _CandidateJobDetailScreenState
     final token = account == null
         ? null
         : await (await ref.read(firebaseUserProvider.future))?.getIdToken();
-    return ref
+    final job = await ref
         .read(jobsRepositoryProvider)
         .detail(
           token: token == null || token.isEmpty ? null : token,
           jobId: widget.jobId,
         );
+    final resolvedSaved = job.isSaved ?? widget.wasSaved;
+    if (mounted && _saved != resolvedSaved) {
+      setState(() => _saved = resolvedSaved);
+    }
+    return job;
   }
 
   Future<void> _toggleSave() async {

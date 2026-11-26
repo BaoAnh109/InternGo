@@ -379,6 +379,7 @@ class _AdminCapabilitiesScreenState
   final _permissionReason = TextEditingController();
   List<Map<String, dynamic>> _admins = const [];
   Map<String, dynamic>? _selectedAdmin;
+  String _permission = 'CAN_CREATE_ADMIN';
   bool _grant = true;
   bool _creating = false;
   bool _changing = false;
@@ -479,6 +480,11 @@ class _AdminCapabilitiesScreenState
     }
   }
 
+  bool _hasPermission(Map<String, dynamic> admin, String permission) =>
+      permission == 'CAN_READ_CASE_CHAT'
+      ? admin['canReadCaseChat'] == true
+      : admin['canCreateAdmin'] == true;
+
   Future<void> _changePermission() async {
     final selectedAdmin = _selectedAdmin;
     if (selectedAdmin == null) {
@@ -494,17 +500,16 @@ class _AdminCapabilitiesScreenState
     try {
       await ref
           .read(adminRepositoryProvider)
-          .setAdminCreationCapability(
+          .setAdminCapability(
             token: await _token(),
             adminUserId: selectedAdmin['id'] as String,
+            permission: _permission,
             granted: _grant,
             reason: _permissionReason.text.trim(),
           );
       if (mounted) {
         setState(() {
-          _permissionMessage = _grant
-              ? 'Đã gửi yêu cầu cấp CAN_CREATE_ADMIN.'
-              : 'Đã gửi yêu cầu thu hồi CAN_CREATE_ADMIN.';
+          _permissionMessage = 'Đã cập nhật quyền quản trị.';
           _permissionReason.clear();
         });
         await _searchAdmins();
@@ -514,7 +519,7 @@ class _AdminCapabilitiesScreenState
         setState(
           () => _permissionError = _adminError(
             error,
-            'Không thể cập nhật CAN_CREATE_ADMIN. Hãy kiểm tra ID và thử lại.',
+            'Không thể cập nhật $_permission. Hãy kiểm tra ID và thử lại.',
           ),
         );
       }
@@ -677,14 +682,15 @@ class _AdminCapabilitiesScreenState
                           '${admin['email']}\n'
                           'ID: ${admin['id']}\n'
                           'Trạng thái: ${_accountStatus(admin['status'])}\n'
-                          'CAN_CREATE_ADMIN: ${admin['canCreateAdmin'] == true ? 'Đã cấp' : 'Chưa cấp'}',
+                          'CAN_CREATE_ADMIN: ${admin['canCreateAdmin'] == true ? 'Đã cấp' : 'Chưa cấp'}\n'
+                          'CAN_READ_CASE_CHAT: ${admin['canReadCaseChat'] == true ? 'Đã cấp' : 'Chưa cấp'}',
                         ),
                         trailing: _selectedAdmin?['id'] == admin['id']
                             ? const Icon(Icons.check_circle, color: Colors.blue)
                             : null,
                         onTap: () => setState(() {
                           _selectedAdmin = admin;
-                          _grant = admin['canCreateAdmin'] != true;
+                          _grant = !_hasPermission(admin, _permission);
                           _permissionError = null;
                           _permissionMessage = null;
                         }),
@@ -704,12 +710,12 @@ class _AdminCapabilitiesScreenState
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      'Quyền tạo Admin',
+                      'Quyền quản trị',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'V1 chỉ hỗ trợ CAN_CREATE_ADMIN. Chọn tài khoản trong danh sách để xem trạng thái và thay đổi quyền.',
+                      'Hỗ trợ CAN_CREATE_ADMIN và CAN_READ_CASE_CHAT. Chọn tài khoản trong danh sách để xem trạng thái và thay đổi quyền.',
                     ),
                     const SizedBox(height: 12),
                     if (_selectedAdmin == null)
@@ -724,12 +730,36 @@ class _AdminCapabilitiesScreenState
                           '${_selectedAdmin!['email']} · ${_selectedAdmin!['id']}',
                         ),
                       ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      initialValue: _permission,
+                      decoration: const InputDecoration(
+                        labelText: 'Loại quyền',
+                      ),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'CAN_CREATE_ADMIN',
+                          child: Text('CAN_CREATE_ADMIN'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'CAN_READ_CASE_CHAT',
+                          child: Text('CAN_READ_CASE_CHAT'),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _permission = value;
+                          if (_selectedAdmin != null) {
+                            _grant = !_hasPermission(_selectedAdmin!, value);
+                          }
+                        });
+                      },
+                    ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: Text(
-                        _grant
-                            ? 'Cấp CAN_CREATE_ADMIN'
-                            : 'Thu hồi CAN_CREATE_ADMIN',
+                        _grant ? 'Cấp $_permission' : 'Thu hồi $_permission',
                       ),
                       value: _grant,
                       onChanged: (value) => setState(() => _grant = value),

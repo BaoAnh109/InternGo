@@ -53,9 +53,10 @@ describe('password reset service', () => {
   });
 
   it('does not reveal whether an address has an InternGo account', async () => {
-    const { service, mailer } = createHarness({ account: false });
+    const { service, store, mailer } = createHarness({ account: false });
     await expect(service.request({ email: 'unknown@example.com', ipAddress: '192.0.2.2' }))
       .resolves.toEqual({ accepted: true });
+    expect(store.issue).not.toHaveBeenCalled();
     expect(mailer.sendPasswordReset).not.toHaveBeenCalled();
   });
 

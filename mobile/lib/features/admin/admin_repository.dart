@@ -89,12 +89,26 @@ class AdminRepository {
     required String adminUserId,
     required bool granted,
     required String reason,
+  }) => setAdminCapability(
+    token: token,
+    adminUserId: adminUserId,
+    permission: 'CAN_CREATE_ADMIN',
+    granted: granted,
+    reason: reason,
+  );
+
+  Future<void> setAdminCapability({
+    required String token,
+    required String adminUserId,
+    required String permission,
+    required bool granted,
+    required String reason,
   }) => _api.putEmpty(
     'v1/admin/permissions',
     idToken: token,
     body: {
       'adminUserId': adminUserId,
-      'permission': 'CAN_CREATE_ADMIN',
+      'permission': permission,
       'granted': granted,
       'reason': reason.trim(),
     },

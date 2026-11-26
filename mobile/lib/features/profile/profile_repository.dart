@@ -14,7 +14,11 @@ class ProfileRepository {
       _api.getObject('v1/catalogs', idToken: token);
 
   Future<List<Map<String, dynamic>>> skills({required String token}) =>
-      _api.getItems('v1/skills', idToken: token);
+      _api.getItems(
+        'v1/skills',
+        idToken: token,
+        queryParameters: const {'limit': 100},
+      );
 
   Future<Map<String, dynamic>> updateProfile({
     required String token,

@@ -16,6 +16,7 @@ class JobCardModel {
     required this.applicationDeadline,
     required this.skills,
     this.matchReasons = const [],
+    this.isSaved,
   });
 
   final String id;
@@ -32,6 +33,7 @@ class JobCardModel {
   final DateTime applicationDeadline;
   final List<String> skills;
   final List<String> matchReasons;
+  final bool? isSaved;
 
   String get displayTitle =>
       stripBracketedMetadata(title, fallback: 'Vị trí đang tuyển');
@@ -81,6 +83,7 @@ class JobCardModel {
       matchReasons: matchReasons is List
           ? matchReasons.whereType<String>().toList(growable: false)
           : const [],
+      isSaved: json['isSaved'] is bool ? json['isSaved'] as bool : null,
     );
   }
 

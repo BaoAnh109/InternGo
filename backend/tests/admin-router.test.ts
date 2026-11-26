@@ -314,7 +314,7 @@ describe('Admin API', () => {
         displayName: 'Read-only Admin',
         email: 'read-only@example.test',
         status: 'LOCKED',
-        adminPermissions: [],
+        adminPermissions: [{ code: 'CAN_READ_CASE_CHAT' }],
       },
     ]);
     prisma.user.count.mockResolvedValue(2);
@@ -332,11 +332,13 @@ describe('Admin API', () => {
         email: 'admin@example.test',
         status: 'ACTIVE',
         canCreateAdmin: true,
+        canReadCaseChat: false,
       }),
       expect.objectContaining({
         displayName: 'Read-only Admin',
         status: 'LOCKED',
         canCreateAdmin: false,
+        canReadCaseChat: true,
       }),
     ]);
     expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({

@@ -77,8 +77,19 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     try {
       final signedIn = await auth.signInWithGoogle();
       if (!signedIn) return;
-      ref.invalidate(authSessionProvider);
-      if (mounted) {
+      AccountSession? account;
+      try {
+        account = await ref.refresh(authSessionProvider.future);
+      } catch (_) {
+        account = null;
+      }
+      if (!mounted) return;
+      if (account != null) {
+        context.go(
+          safeApplicationReturnLocation(widget.redirectLocation) ??
+              account.homePath,
+        );
+      } else {
         context.go(authRouteWithReturn('/register', widget.redirectLocation));
       }
     } catch (error) {
