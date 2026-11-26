@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'interview_providers.dart';
@@ -41,17 +42,12 @@ class _InterviewsScreenState extends ConsumerState<InterviewsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Phỏng vấn'),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Phỏng vấn')),
     body: FutureBuilder<List<Map<String, dynamic>>>(
       future: _interviews,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const JobListSkeleton();
         }
         if (snapshot.hasError) {
           return _InterviewMessage(
@@ -492,7 +488,7 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Chi tiết phỏng vấn')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const DetailPageSkeleton()
           : _error != null
           ? _InterviewMessage(message: _error!, onRetry: _load)
           : ListView(
@@ -543,11 +539,7 @@ class _InterviewDetailScreenState extends ConsumerState<InterviewDetailScreen> {
                   FilledButton.icon(
                     onPressed: _actionInProgress ? null : _confirm,
                     icon: _actionInProgress
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const ButtonLoadingDots(size: 5)
                         : const Icon(Icons.check_circle_outline),
                     label: Text(
                       _actionInProgress

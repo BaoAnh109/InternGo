@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import '../notifications/notification_bell_button.dart';
@@ -587,14 +588,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          const NotificationBellButton(),
-          IconButton(
-            tooltip: 'Tải lại tin nhắn',
-            onPressed: _load,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
+        actions: const [NotificationBellButton()],
       ),
       body: Column(
         children: [
@@ -606,11 +600,14 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
           if (_reconnecting && !readOnly)
             Container(
               width: double.infinity,
-              color: const Color(0xFFFFF7E6),
+              color: context.appColors.chatNoticeBg,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: const Text(
+              child: Text(
                 'Đang kết nối lại realtime…',
-                style: TextStyle(fontSize: 12, color: Color(0xFF8C5800)),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: context.appColors.chatNoticeText,
+                ),
               ),
             ),
           if (_error != null)
@@ -623,7 +620,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             ),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const ChatThreadSkeleton()
                 : showEmpty
                 ? const _EmptyThread()
                 : ListView.builder(
@@ -681,11 +678,11 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                             alignment: isMine
                                 ? Alignment.centerRight
                                 : Alignment.centerLeft,
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 16),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16),
                               child: Icon(
                                 Icons.reply_rounded,
-                                color: InternGoTheme.primary,
+                                color: context.appColors.primary,
                               ),
                             ),
                           ),
@@ -708,9 +705,11 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
             top: false,
             child: Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Color(0xFFE4E7EC))),
+              decoration: BoxDecoration(
+                color: context.appColors.surfaceCard,
+                border: Border(
+                  top: BorderSide(color: context.appColors.borderSubtle),
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -723,11 +722,11 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: InternGoTheme.background,
+                        color: context.appColors.background,
                         borderRadius: BorderRadius.circular(12),
-                        border: const Border(
+                        border: Border(
                           left: BorderSide(
-                            color: InternGoTheme.primary,
+                            color: context.appColors.primary,
                             width: 3,
                           ),
                         ),
@@ -740,10 +739,10 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                               children: [
                                 Text(
                                   'Đang trả lời ${_senderLabel(_replyingTo!.senderUserId)}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
-                                    color: InternGoTheme.primary,
+                                    color: context.appColors.primary,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -751,9 +750,9 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                                   _replyingTo!.text,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 12,
-                                    color: InternGoTheme.secondaryText,
+                                    color: context.appColors.textSecondary,
                                   ),
                                 ),
                               ],
@@ -784,7 +783,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
                                 ? 'Chỉ xem lịch sử'
                                 : 'Nhập tin nhắn…',
                             filled: true,
-                            fillColor: InternGoTheme.background,
+                            fillColor: context.appColors.surfaceElevated,
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(18),
                               borderSide: BorderSide.none,
@@ -854,6 +853,7 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final local = message.createdAt.toLocal();
     final time =
         '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
@@ -874,9 +874,9 @@ class _MessageBubble extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isRecalled
                     ? (isMine
-                          ? InternGoTheme.primary.withValues(alpha: 0.12)
-                          : const Color(0xFFF2F4F7))
-                    : (isMine ? InternGoTheme.primary : Colors.white),
+                          ? colors.primary.withValues(alpha: 0.14)
+                          : colors.surfaceMuted)
+                    : (isMine ? colors.chatBubbleOwn : colors.chatBubbleOther),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(16),
                   topRight: const Radius.circular(16),
@@ -884,7 +884,7 @@ class _MessageBubble extends StatelessWidget {
                   bottomRight: Radius.circular(isMine ? 4 : 16),
                 ),
                 border: isRecalled || !isMine
-                    ? Border.all(color: InternGoTheme.border)
+                    ? Border.all(color: colors.borderSubtle)
                     : null,
               ),
               child: Column(
@@ -900,14 +900,14 @@ class _MessageBubble extends StatelessWidget {
                       ),
                       decoration: BoxDecoration(
                         color: isMine
-                            ? Colors.white.withValues(alpha: 0.16)
-                            : InternGoTheme.background,
+                            ? colors.chatBubbleOwnText.withValues(alpha: 0.16)
+                            : colors.background,
                         borderRadius: BorderRadius.circular(8),
                         border: Border(
                           left: BorderSide(
                             color: isMine
-                                ? Colors.white70
-                                : InternGoTheme.primary,
+                                ? colors.chatBubbleOwnText.withValues(alpha: 0.7)
+                                : colors.primary,
                             width: 3,
                           ),
                         ),
@@ -921,8 +921,8 @@ class _MessageBubble extends StatelessWidget {
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: isMine
-                                  ? Colors.white
-                                  : InternGoTheme.primary,
+                                  ? colors.chatBubbleOwnText
+                                  : colors.primary,
                             ),
                           ),
                           Text(
@@ -937,8 +937,8 @@ class _MessageBubble extends StatelessWidget {
                                   ? FontStyle.italic
                                   : FontStyle.normal,
                               color: isMine
-                                  ? const Color(0xFFE6EEFF)
-                                  : InternGoTheme.secondaryText,
+                                  ? colors.chatBubbleOwnText.withValues(alpha: 0.85)
+                                  : colors.textSecondary,
                             ),
                           ),
                         ],
@@ -953,8 +953,10 @@ class _MessageBubble extends StatelessWidget {
                             ? FontStyle.italic
                             : FontStyle.normal,
                         color: isRecalled
-                            ? InternGoTheme.secondaryText
-                            : (isMine ? Colors.white : InternGoTheme.text),
+                            ? colors.textSecondary
+                            : (isMine
+                                  ? colors.chatBubbleOwnText
+                                  : colors.chatBubbleOtherText),
                       ),
                     ),
                   ),
@@ -963,10 +965,10 @@ class _MessageBubble extends StatelessWidget {
                     time,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: isRecalled
-                          ? InternGoTheme.secondaryText
+                          ? colors.textSecondary
                           : (isMine
-                                ? const Color(0xFFD6E4FF)
-                                : InternGoTheme.secondaryText),
+                                ? colors.chatBubbleOwnText.withValues(alpha: 0.78)
+                                : colors.textSecondary),
                     ),
                   ),
                 ],
@@ -978,9 +980,9 @@ class _MessageBubble extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 10, right: 4),
               child: Text(
                 statusText!,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11,
-                  color: InternGoTheme.secondaryText,
+                  color: colors.textSecondary,
                 ),
               ),
             ),
@@ -1003,6 +1005,7 @@ class _PendingBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
@@ -1011,8 +1014,8 @@ class _PendingBubble extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: pending.isFailed
-              ? const Color(0xFFFEE4E2)
-              : InternGoTheme.primary.withValues(alpha: 0.72),
+              ? colors.dangerSurface
+              : colors.chatBubbleOwn.withValues(alpha: 0.72),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(16),
             topRight: Radius.circular(16),
@@ -1032,14 +1035,17 @@ class _PendingBubble extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: colors.chatBubbleOwnText.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '${replySenderName ?? ''}: ${pending.replyTo!.text}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 11, color: Colors.white70),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: colors.chatBubbleOwnText.withValues(alpha: 0.78),
+                  ),
                 ),
               ),
             Align(
@@ -1048,8 +1054,8 @@ class _PendingBubble extends StatelessWidget {
                 pending.text,
                 style: TextStyle(
                   color: pending.isFailed
-                      ? const Color(0xFF912018)
-                      : Colors.white,
+                      ? colors.danger
+                      : colors.chatBubbleOwnText,
                 ),
               ),
             ),
@@ -1057,19 +1063,22 @@ class _PendingBubble extends StatelessWidget {
             if (pending.isFailed)
               GestureDetector(
                 onTap: onRetry,
-                child: const Text(
+                child: Text(
                   'Gửi thất bại · Chạm để thử lại',
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
-                    color: Color(0xFFB42318),
+                    color: colors.danger,
                   ),
                 ),
               )
             else
-              const Text(
+              Text(
                 'Đang gửi…',
-                style: TextStyle(fontSize: 11, color: Color(0xFFD6E4FF)),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: colors.chatBubbleOwnText.withValues(alpha: 0.78),
+                ),
               ),
           ],
         ),

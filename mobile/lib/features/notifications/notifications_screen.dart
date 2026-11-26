@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_motion.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'notification_models.dart';
@@ -245,11 +247,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onPressed: _markAllRead,
               child: const Text('Đọc tất cả'),
             ),
-          IconButton(
-            tooltip: 'Tải lại',
-            onPressed: _load,
-            icon: const Icon(Icons.refresh),
-          ),
         ],
       ),
       body: Column(
@@ -262,12 +259,12 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: InternGoTheme.primarySurface,
+                  color: context.appColors.primarySurface,
                   borderRadius: BorderRadius.circular(15),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.notifications_active_outlined,
-                  color: InternGoTheme.primary,
+                  color: context.appColors.primary,
                 ),
               ),
               const SizedBox(width: 12),
@@ -324,7 +321,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const ConversationListSkeleton()
               : _error != null
               ? _NotificationError(message: _error!, onRetry: _load)
               : _visibleNotifications.isEmpty
@@ -339,7 +336,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                             ? Icons.mark_email_read_outlined
                             : Icons.notifications_none_rounded,
                         size: 48,
-                        color: InternGoTheme.primary,
+                        color: context.appColors.primary,
                       ),
                       const SizedBox(height: 12),
                       Text(
@@ -362,80 +359,87 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                         const SizedBox(height: 8),
                     itemBuilder: (context, index) {
                       final item = _visibleNotifications[index];
-                      return Card(
-                        color: item.isRead
-                            ? Colors.white
-                            : InternGoTheme.primarySurface,
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(20),
+                      final colors = context.appColors;
+                      return StaggeredItem(
+                        index: index,
+                        child: PressableScale(
                           onTap: () => _openNotification(item),
-                          child: Padding(
-                            padding: const EdgeInsets.all(14),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Container(
-                                  width: 46,
-                                  height: 46,
-                                  decoration: BoxDecoration(
-                                    color: item.isRead
-                                        ? InternGoTheme.softSurface
-                                        : Colors.white,
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: Icon(
-                                    _categoryIcon(item.category),
-                                    color: InternGoTheme.primary,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.title,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontWeight: item.isRead
-                                              ? FontWeight.w500
-                                              : FontWeight.w700,
-                                          color: InternGoTheme.text,
+                          child: Card(
+                            color: item.isRead
+                                ? colors.surfaceCard
+                                : colors.primarySurface,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () => _openNotification(item),
+                              child: Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Container(
+                                      width: 46,
+                                      height: 46,
+                                      decoration: BoxDecoration(
+                                        color: item.isRead
+                                            ? colors.surfaceMuted
+                                            : colors.surfaceCard,
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                      child: Icon(
+                                        _categoryIcon(item.category),
+                                        color: colors.primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: item.isRead
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w700,
+                                              color: colors.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            item.body,
+                                            maxLines: 3,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium,
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            _notificationDate(item.createdAt),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (!item.isRead) ...[
+                                      const SizedBox(width: 8),
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 4),
+                                        child: Icon(
+                                          Icons.circle,
+                                          size: 9,
+                                          color: colors.primary,
                                         ),
                                       ),
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        item.body,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodyMedium,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        _notificationDate(item.createdAt),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
                                     ],
-                                  ),
+                                  ],
                                 ),
-                                if (!item.isRead) ...[
-                                  const SizedBox(width: 8),
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 4),
-                                    child: Icon(
-                                      Icons.circle,
-                                      size: 9,
-                                      color: InternGoTheme.primary,
-                                    ),
-                                  ),
-                                ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
@@ -449,24 +453,28 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   );
   }
 
-  Widget _filterChip(_NotificationFilter filter, String label) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      label: Text(label),
-      selected: _filter == filter,
-      showCheckmark: false,
-      onSelected: (_) => setState(() => _filter = filter),
-      selectedColor: InternGoTheme.primary,
-      labelStyle: TextStyle(
-        color: _filter == filter ? Colors.white : InternGoTheme.secondaryText,
-        fontWeight: FontWeight.w600,
+  Widget _filterChip(_NotificationFilter filter, String label) {
+    final colors = context.appColors;
+    final selected = _filter == filter;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        showCheckmark: false,
+        onSelected: (_) => setState(() => _filter = filter),
+        selectedColor: colors.primary,
+        labelStyle: TextStyle(
+          color: selected ? Theme.of(context).colorScheme.onPrimary : colors.textSecondary,
+          fontWeight: FontWeight.w600,
+        ),
+        side: BorderSide(
+          color: selected ? colors.primary : colors.borderSubtle,
+        ),
+        backgroundColor: colors.surfaceCard,
       ),
-      side: BorderSide(
-        color: _filter == filter ? InternGoTheme.primary : InternGoTheme.border,
-      ),
-      backgroundColor: Colors.white,
-    ),
-  );
+    );
+  }
 
   String _notificationDate(DateTime date) {
     final local = date.toLocal();

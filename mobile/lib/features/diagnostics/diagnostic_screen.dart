@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/theme.dart';
 import '../../core/config/build_environment.dart';
 import '../../core/network/api_health_client.dart';
+import '../../core/widgets/app_motion.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_screens.dart';
 
 class AppEntryScreen extends ConsumerWidget {
@@ -32,7 +34,8 @@ class DevelopmentDiagnosticScreen extends ConsumerWidget {
     final health = ref.watch(apiHealthProvider);
     final result = health.asData?.value;
     final healthy = result?.isHealthy ?? false;
-    final statusColor = healthy ? InternGoTheme.success : InternGoTheme.warning;
+    final colors = context.appColors;
+    final statusColor = healthy ? colors.success : colors.warning;
 
     return Scaffold(
       appBar: AppBar(title: const Text('InternGo')),
@@ -40,22 +43,23 @@ class DevelopmentDiagnosticScreen extends ConsumerWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
-            child: ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: InternGoTheme.primarySurface,
-                    borderRadius: BorderRadius.circular(20),
+            child: FadeSlideIn(
+              child: ListView(
+                padding: const EdgeInsets.all(24),
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: colors.primarySurface,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Icon(
+                      Icons.work_outline,
+                      color: colors.primary,
+                      size: 32,
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.work_outline,
-                    color: InternGoTheme.primary,
-                    size: 32,
-                  ),
-                ),
                 const SizedBox(height: 24),
                 Text(
                   'Đúng việc. Đúng người.',
@@ -79,15 +83,11 @@ class DevelopmentDiagnosticScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 16),
                         if (health.isLoading)
-                          const Row(
+                          const Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              SizedBox.square(
-                                dimension: 20,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                              SizedBox(width: 12),
+                              AppRefreshBar(height: 4),
+                              SizedBox(height: 12),
                               Text('Đang kiểm tra kết nối…'),
                             ],
                           )
@@ -120,7 +120,8 @@ class DevelopmentDiagnosticScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -134,6 +135,7 @@ class ConfigurationRequiredScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -142,10 +144,10 @@ class ConfigurationRequiredScreen extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.settings_suggest_outlined,
                   size: 40,
-                  color: InternGoTheme.primary,
+                  color: colors.primary,
                 ),
                 const SizedBox(height: 16),
                 Text(

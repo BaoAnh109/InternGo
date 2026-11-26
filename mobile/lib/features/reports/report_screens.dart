@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_providers.dart';
 import 'report_models.dart';
 import 'reports_repository.dart';
@@ -170,10 +171,7 @@ class _SubmitReportScreenState extends ConsumerState<SubmitReportScreen> {
             FilledButton.icon(
               onPressed: _submitting ? null : _submit,
               icon: _submitting
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
+                  ? const ButtonLoadingDots(size: 5)
                   : const Icon(Icons.flag_outlined),
               label: Text(_submitting ? 'Đang gửi…' : 'Gửi báo cáo'),
             ),
@@ -218,7 +216,7 @@ class _MyReportsScreenState extends ConsumerState<MyReportsScreen> {
       future: _reports,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const JobListSkeleton();
         }
         if (snapshot.hasError) {
           return _ReportLoadState(
@@ -276,21 +274,12 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Hàng đợi báo cáo'),
-      actions: [
-        IconButton(
-          onPressed: _reload,
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Tải lại',
-        ),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Hàng đợi báo cáo')),
     body: FutureBuilder<List<ReportModel>>(
       future: _reports,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const JobListSkeleton();
         }
         if (snapshot.hasError) {
           return _ReportLoadState(
@@ -475,7 +464,7 @@ class _AdminReportDetailScreenState
       future: _report,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const JobListSkeleton();
         }
         if (snapshot.hasError || snapshot.data == null) {
           return _ReportLoadState(
@@ -681,7 +670,7 @@ class _AdminCaseConversationScreenState
       future: _conversation,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const ChatThreadSkeleton();
         }
         if (snapshot.hasError || snapshot.data == null) {
           final error = snapshot.error;
@@ -700,22 +689,23 @@ class _AdminCaseConversationScreenState
             message: 'Hội thoại này chưa có tin nhắn.',
           );
         }
+        final colors = context.appColors;
         return Column(
           children: [
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              color: InternGoTheme.primarySurface,
-              child: const Row(
+              color: colors.primarySurface,
+              child: Row(
                 children: [
-                  Icon(Icons.lock_outline, size: 20, color: InternGoTheme.primary),
-                  SizedBox(width: 12),
+                  Icon(Icons.lock_outline, size: 20, color: colors.primary),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       'Chế độ chỉ xem. Truy cập yêu cầu quyền CAN_READ_CASE_CHAT và đã được ghi vào nhật ký kiểm toán.',
                       style: TextStyle(
-                        fontFamily: 'BeVietnamPro',
+                        fontFamily: InternGoTheme.fontFamily,
                         fontSize: 13,
-                        color: InternGoTheme.navy,
+                        color: colors.textHeading,
                       ),
                     ),
                   ),

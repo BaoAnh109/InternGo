@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_providers.dart';
 import 'application_providers.dart';
 
@@ -126,7 +127,7 @@ class _ApplicationSnapshotPdfScreenState
       future: _pdfBytes,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const DetailPageSkeleton();
         }
         if (snapshot.hasError || snapshot.data == null) {
           final error = snapshot.error;
@@ -263,7 +264,7 @@ class _SnapshotPdfViewerState extends State<SnapshotPdfViewer> {
       );
     }
     if (_documentId == null) {
-      return const Center(child: CircularProgressIndicator());
+      return const DetailPageSkeleton();
     }
     final width =
         (MediaQuery.sizeOf(context).width *
@@ -287,7 +288,7 @@ class _SnapshotPdfViewerState extends State<SnapshotPdfViewer> {
               future: _renderPage(pageIndex, width),
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const DetailPageSkeleton();
                 }
                 if (snapshot.hasError || snapshot.data == null) {
                   return const Center(

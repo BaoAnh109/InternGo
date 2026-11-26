@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'admin_repository.dart';
@@ -213,7 +215,7 @@ class _AdminCompanyTransferScreenState
           ],
         ),
         trailing: selected
-            ? const Icon(Icons.check_circle, color: Colors.blue)
+            ? Icon(Icons.check_circle, color: context.appColors.primary)
             : null,
         onTap: () => setState(() {
           _selectedCompany = company;
@@ -235,7 +237,7 @@ class _AdminCompanyTransferScreenState
           'ID: ${recruiter['id']}\n${recruiter['email']} · ${_accountStatus(recruiter['status'])}',
         ),
         trailing: selected
-            ? const Icon(Icons.check_circle, color: Colors.blue)
+            ? Icon(Icons.check_circle, color: context.appColors.primary)
             : null,
         onTap: () => setState(() {
           _selectedRecruiter = recruiter;
@@ -268,10 +270,7 @@ class _AdminCompanyTransferScreenState
         FilledButton.icon(
           onPressed: _searchingCompanies ? null : _searchCompanies,
           icon: _searchingCompanies
-              ? const SizedBox.square(
-                  dimension: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
+              ? const ButtonLoadingDots(size: 5)
               : const Icon(Icons.search),
           label: const Text('Tìm công ty'),
         ),
@@ -301,10 +300,7 @@ class _AdminCompanyTransferScreenState
           FilledButton.icon(
             onPressed: _searchingRecruiters ? null : _searchRecruiters,
             icon: _searchingRecruiters
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
+                ? const ButtonLoadingDots(size: 5)
                 : const Icon(Icons.search),
             label: const Text('Tìm nhà tuyển dụng'),
           ),
@@ -339,10 +335,7 @@ class _AdminCompanyTransferScreenState
               FilledButton.icon(
                 onPressed: _submitting ? null : _transfer,
                 icon: _submitting
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const ButtonLoadingDots(size: 5)
                     : const Icon(Icons.swap_horiz),
                 label: const Text('Chuyển quyền sở hữu'),
               ),
@@ -533,7 +526,7 @@ class _AdminCapabilitiesScreenState
     final accountState = ref.watch(authSessionProvider);
     final account = accountState.asData?.value;
     if (accountState.isLoading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const Scaffold(body: DashboardSkeleton());
     }
     if (account?.role != UserRole.admin ||
         !account!.permissions.contains('CAN_CREATE_ADMIN')) {
@@ -620,10 +613,7 @@ class _AdminCapabilitiesScreenState
                     FilledButton(
                       onPressed: _creating ? null : _createAdmin,
                       child: _creating
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const ButtonLoadingDots(size: 5)
                           : const Text('Tạo Admin'),
                     ),
                   ],
@@ -656,10 +646,7 @@ class _AdminCapabilitiesScreenState
                   OutlinedButton.icon(
                     onPressed: _searchingAdmins ? null : _searchAdmins,
                     icon: _searchingAdmins
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
+                        ? const ButtonLoadingDots(size: 5)
                         : const Icon(Icons.search),
                     label: const Text('Tìm Admin'),
                   ),
@@ -686,7 +673,7 @@ class _AdminCapabilitiesScreenState
                           'CAN_READ_CASE_CHAT: ${admin['canReadCaseChat'] == true ? 'Đã cấp' : 'Chưa cấp'}',
                         ),
                         trailing: _selectedAdmin?['id'] == admin['id']
-                            ? const Icon(Icons.check_circle, color: Colors.blue)
+                            ? Icon(Icons.check_circle, color: context.appColors.primary)
                             : null,
                         onTap: () => setState(() {
                           _selectedAdmin = admin;
@@ -791,10 +778,7 @@ class _AdminCapabilitiesScreenState
                     OutlinedButton(
                       onPressed: _changing ? null : _changePermission,
                       child: _changing
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
+                          ? const ButtonLoadingDots(size: 5)
                           : Text(_grant ? 'Cấp quyền' : 'Thu hồi quyền'),
                     ),
                   ],

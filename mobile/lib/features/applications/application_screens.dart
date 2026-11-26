@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import '../jobs/jobs_providers.dart';
@@ -109,7 +110,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Ứng tuyển')),
     body: _loading
-        ? const Center(child: CircularProgressIndicator())
+        ? const DetailPageSkeleton()
         : _error != null && _profile == null
         ? _ApplicationMessage(message: _error!, onRetry: _load)
         : ListView(
@@ -168,10 +169,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
               FilledButton.icon(
                 onPressed: _submitting ? null : _submit,
                 icon: _submitting
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                    ? const ButtonLoadingDots(size: 5)
                     : const Icon(Icons.send_outlined),
                 label: Text(_submitting ? 'Đang gửi…' : 'Gửi hồ sơ'),
               ),
@@ -229,15 +227,12 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
             ? 'Đơn ứng tuyển của tôi'
             : 'Hồ sơ ứng viên',
       ),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
     ),
     body: FutureBuilder<List<Map<String, dynamic>>>(
       future: _applications,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const JobListSkeleton();
         }
         if (snapshot.hasError) {
           return _ApplicationMessage(
@@ -504,7 +499,7 @@ class _ApplicationDetailScreenState
     return Scaffold(
       appBar: AppBar(title: const Text('Đơn ứng tuyển')),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const DetailPageSkeleton()
           : _error != null
           ? _ApplicationMessage(message: _error!, onRetry: _load)
           : ListView(

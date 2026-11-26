@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_providers.dart';
 
 class AdminAuditScreen extends ConsumerStatefulWidget {
@@ -39,17 +40,12 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Nhật ký kiểm toán'),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Nhật ký kiểm toán')),
     body: FutureBuilder<ApiListResult>(
       future: _logs,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const ConversationListSkeleton();
         }
         if (snapshot.hasError) {
           final error = snapshot.error;

@@ -5,7 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
+import '../../app/theme_provider.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/app_motion.dart';
+import '../../core/widgets/app_skeletons.dart';
 import '../../core/widgets/authenticated_image.dart';
 import '../applications/application_pdf_viewer.dart';
 import '../auth/auth_models.dart';
@@ -301,34 +304,39 @@ class _CandidateProfileScreenState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Hồ sơ ứng viên'),
-      actions: [
-        IconButton(
-          tooltip: 'Làm mới',
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    body: _loading
-        ? const Center(child: CircularProgressIndicator())
-        : _error != null && _profile == null
-        ? _ProfileError(message: _error!, onRetry: _load)
-        : Form(
-            key: _formKey,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                _ProfileOverviewCard(
-                  name: _fullName.text,
-                  email: _email.text,
-                  isComplete: _profile?['isComplete'] == true,
-                  avatarFileId: _profile?['avatarFileId'] as String?,
-                  uploadingAvatar: _uploadingAvatar,
-                  onEditAvatar: _pickAvatar,
-                ),
-                const SizedBox(height: 14),
+    appBar: AppBar(title: const Text('Hồ sơ ứng viên')),
+    body: AnimatedStateSwitcher(
+      child: _loading
+          ? const DashboardSkeleton(key: ValueKey('profile-skeleton'))
+          : _error != null && _profile == null
+          ? _ProfileError(
+              key: const ValueKey('profile-error'),
+              message: _error!,
+              onRetry: _load,
+            )
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: Form(
+              key: _formKey,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  FadeSlideIn(
+                    child: _ProfileOverviewCard(
+                      name: _fullName.text,
+                      email: _email.text,
+                      isComplete: _profile?['isComplete'] == true,
+                      avatarFileId: _profile?['avatarFileId'] as String?,
+                      uploadingAvatar: _uploadingAvatar,
+                      onEditAvatar: _pickAvatar,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const FadeSlideIn(
+                    delay: Duration(milliseconds: 50),
+                    child: ThemeModeSelectorCard(),
+                  ),
+                  const SizedBox(height: 14),
                 if (_error != null) ...[
                   const SizedBox(height: 8),
                   Text(
@@ -536,19 +544,18 @@ class _CandidateProfileScreenState
                   ),
                 ]),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  onPressed: _saving ? null : _save,
-                  icon: _saving
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.save_outlined),
-                  label: Text(_saving ? 'Đang lưu…' : 'Lưu hồ sơ'),
-                ),
-              ],
+                  FilledButton.icon(
+                    onPressed: _saving ? null : _save,
+                    icon: _saving
+                        ? const ButtonLoadingDots(size: 5)
+                        : const Icon(Icons.save_outlined),
+                    label: Text(_saving ? 'Đang lưu…' : 'Lưu hồ sơ'),
+                  ),
+                ],
+              ),
             ),
-          ),
+            ),
+    ),
     bottomNavigationBar: const InternGoNavigationBar(
       role: UserRole.candidate,
       selectedIndex: 4,
@@ -668,123 +675,128 @@ class _ProfileOverviewCard extends StatelessWidget {
   final VoidCallback onEditAvatar;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [InternGoTheme.primaryDeep, InternGoTheme.primary],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [colors.heroGradientStart, colors.heroGradientEnd],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(24),
       ),
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            CircleAvatar(
-              radius: 29,
-              backgroundColor: Colors.white,
-              child: ClipOval(
-                child: SizedBox(
-                  width: 58,
-                  height: 58,
-                  child: AuthenticatedImage(
-                    fileId: avatarFileId,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 29,
+                backgroundColor: colors.surfaceCard,
+                child: ClipOval(
+                  child: SizedBox(
                     width: 58,
                     height: 58,
-                    fallbackBuilder: (_) => Center(
-                      child: Text(
-                        _initials(name),
-                        style: const TextStyle(
-                          color: InternGoTheme.primaryDeep,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
+                    child: AuthenticatedImage(
+                      fileId: avatarFileId,
+                      width: 58,
+                      height: 58,
+                      fallbackBuilder: (_) => Center(
+                        child: Text(
+                          _initials(name),
+                          style: TextStyle(
+                            color: colors.primary,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name.trim().isEmpty ? 'Hoàn thiện hồ sơ của bạn' : name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleLarge
-                        ?.copyWith(color: Colors.white, fontSize: 18),
-                  ),
-                  if (email.trim().isNotEmpty) ...[
-                    const SizedBox(height: 3),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      email,
-                      maxLines: 1,
+                      name.trim().isEmpty ? 'Hoàn thiện hồ sơ của bạn' : name,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.84),
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: colors.heroText,
+                        fontSize: 18,
                       ),
                     ),
+                    if (email.trim().isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        email,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(
+                          context,
+                        ).textTheme.bodySmall?.copyWith(color: colors.heroSubtext),
+                      ),
+                    ],
                   ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.14),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                isComplete ? Icons.verified_rounded : Icons.info_outline,
-                size: 19,
-                color: Colors.white,
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  isComplete
-                      ? 'Hồ sơ đã đủ điều kiện cơ bản'
-                      : 'Bổ sung thông tin để hoàn thiện hồ sơ',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: uploadingAvatar ? null : onEditAvatar,
-          icon: Icon(
-            uploadingAvatar ? Icons.hourglass_top_rounded : Icons.photo_camera,
-            size: 18,
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.heroChipBg,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isComplete ? Icons.verified_rounded : Icons.info_outline,
+                  size: 19,
+                  color: colors.heroText,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    isComplete
+                        ? 'Hồ sơ đã đủ điều kiện cơ bản'
+                        : 'Bổ sung thông tin để hoàn thiện hồ sơ',
+                    style: TextStyle(
+                      color: colors.heroText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          label: Text(
-            uploadingAvatar ? 'Đang tải ảnh…' : 'Cập nhật ảnh đại diện',
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: uploadingAvatar ? null : onEditAvatar,
+            icon: Icon(
+              uploadingAvatar ? Icons.hourglass_top_rounded : Icons.photo_camera,
+              size: 18,
+            ),
+            label: Text(
+              uploadingAvatar ? 'Đang tải ảnh…' : 'Cập nhật ảnh đại diện',
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: colors.heroText,
+              side: BorderSide(color: colors.heroChipBorder),
+              minimumSize: const Size(48, 42),
+            ),
           ),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white,
-            side: const BorderSide(color: Colors.white70),
-            minimumSize: const Size(48, 42),
-          ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   String _initials(String value) {
     if (value.trim().isEmpty) return 'IG';
@@ -862,7 +874,7 @@ class _ProfileDraft {
 }
 
 class _ProfileError extends StatelessWidget {
-  const _ProfileError({required this.message, required this.onRetry});
+  const _ProfileError({required this.message, required this.onRetry, super.key});
   final String message;
   final VoidCallback onRetry;
 
@@ -919,7 +931,7 @@ class _CandidateCvPreviewScreenState
       future: _pdfBytes,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
+          return const DetailPageSkeleton();
         }
         if (snapshot.hasError || snapshot.data == null) {
           final error = snapshot.error;
