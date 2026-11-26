@@ -200,7 +200,10 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
           email: true,
           status: true,
           adminPermissions: {
-            where: { code: AdminPermissionCode.CAN_CREATE_ADMIN, revokedAt: null },
+            where: {
+              code: { in: [AdminPermissionCode.CAN_CREATE_ADMIN, AdminPermissionCode.CAN_READ_CASE_CHAT] },
+              revokedAt: null,
+            },
             select: { code: true },
           },
         },
@@ -209,7 +212,8 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
     ]);
     const items = users.map(({ adminPermissions, ...user }) => ({
       ...user,
-      canCreateAdmin: adminPermissions.length > 0,
+      canCreateAdmin: adminPermissions.some((permission) => permission.code === AdminPermissionCode.CAN_CREATE_ADMIN),
+      canReadCaseChat: adminPermissions.some((permission) => permission.code === AdminPermissionCode.CAN_READ_CASE_CHAT),
     }));
     response.json({ success: true, data: items, meta: { page: query.page, pageSize: query.pageSize, total }, requestId: requestId(response) });
   });
