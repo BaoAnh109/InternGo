@@ -48,6 +48,8 @@ class _CandidateProfileScreenState
   bool _saving = false;
   bool _uploadingAvatar = false;
   bool _uploadingCv = false;
+  bool _parsingCv = false;
+  bool _isOpenToWork = false;
   String? _error;
 
   @override
@@ -104,6 +106,7 @@ class _CandidateProfileScreenState
         _industry = profile['desiredIndustryKey'] as String?;
         _educationLevel = profile['desiredEducationKey'] as String?;
         _jobType = profile['desiredJobTypeKey'] as String?;
+        _isOpenToWork = profile['isOpenToWork'] == true;
         _selectedSkills = (profile['skills'] as List? ?? const [])
             .whereType<Map>()
             .map((item) => item['id'])
@@ -161,6 +164,7 @@ class _CandidateProfileScreenState
           'desiredIndustryKey': _industry,
           'desiredEducationKey': _educationLevel,
           'desiredJobTypeKey': _jobType,
+          'isOpenToWork': _isOpenToWork,
         },
       );
       await repository.replaceEducations(
@@ -232,6 +236,98 @@ class _CandidateProfileScreenState
           .showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _uploadingAvatar = false);
+    }
+  }
+
+  Future<void> _parseCvSuggestions() async {
+    if (_parsingCv) return;
+    final hasPrimaryCv = (_profile?['primaryCv'] as Map?)?['id'] != null;
+    String? rawText;
+    if (!hasPrimaryCv) {
+      final textController = TextEditingController();
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Dán nội dung CV'),
+          content: TextField(
+            controller: textController,
+            maxLines: 6,
+            decoration: const InputDecoration(
+              hintText: 'Dán nội dung CV (email, SĐT, kỹ năng...) để gợi ý điền nhanh',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Phân tích'),
+            ),
+          ],
+        ),
+      );
+      rawText = textController.text.trim();
+      textController.dispose();
+      if (ok != true || rawText.isEmpty || !mounted) return;
+    }
+
+    setState(() => _parsingCv = true);
+    try {
+      final token = await _token();
+      final result = await ref
+          .read(profileRepositoryProvider)
+          .parseCv(token: token, rawText: rawText);
+      if (!mounted) return;
+      final suggestedEmail = result['email'] as String?;
+      final suggestedPhone = result['phone'] as String?;
+      final suggestedSummary = result['summary'] as String?;
+      final suggestedSkills = (result['matchedSkills'] as List? ?? const [])
+          .whereType<Map>()
+          .map((s) => s['id'])
+          .whereType<String>()
+          .toSet();
+      setState(() {
+        if (_email.text.trim().isEmpty &&
+            suggestedEmail != null &&
+            suggestedEmail.isNotEmpty) {
+          _email.text = suggestedEmail;
+        }
+        if (_phone.text.trim().isEmpty &&
+            suggestedPhone != null &&
+            suggestedPhone.isNotEmpty) {
+          _phone.text = suggestedPhone;
+        }
+        if (_introduction.text.trim().isEmpty &&
+            suggestedSummary != null &&
+            suggestedSummary.isNotEmpty) {
+          _introduction.text = suggestedSummary;
+        }
+        _selectedSkills = {..._selectedSkills, ...suggestedSkills};
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            suggestedSkills.isEmpty
+                ? 'Đã phân tích CV và gợi ý thông tin.'
+                : 'Đã gợi ý thông tin và thêm ${suggestedSkills.length} kỹ năng từ CV.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is ApiFailure
+                ? error.message
+                : 'Không thể phân tích CV. Hãy thử lại.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _parsingCv = false);
     }
   }
 
@@ -498,6 +594,17 @@ class _CandidateProfileScreenState
                   ),
                 ]),
                 _section('CV chính', [
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Đang mở tìm việc (Open to work)'),
+                    subtitle: const Text(
+                      'Cho phép nhà tuyển dụng tìm thấy và mời bạn ứng tuyển.',
+                    ),
+                    value: _isOpenToWork,
+                    onChanged: (value) =>
+                        setState(() => _isOpenToWork = value),
+                  ),
+                  const Divider(height: 16),
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const Icon(Icons.picture_as_pdf_outlined),
@@ -538,6 +645,13 @@ class _CandidateProfileScreenState
                           _uploadingCv
                               ? 'Đang tải CV…'
                               : 'Tải lên hoặc thay CV',
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _parsingCv ? null : _parseCvSuggestions,
+                        icon: const Icon(Icons.auto_awesome_outlined),
+                        label: Text(
+                          _parsingCv ? 'Đang phân tích…' : 'Gợi ý điền từ CV',
                         ),
                       ),
                     ],

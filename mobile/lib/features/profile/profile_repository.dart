@@ -86,4 +86,16 @@ class ProfileRepository {
 
   Future<void> deletePrimaryCv({required String token}) =>
       _api.deleteEmpty('v1/candidate/cv', idToken: token);
+
+  Future<Map<String, dynamic>> parseCv({
+    required String token,
+    String? rawText,
+  }) => _api.postObject(
+    'v1/candidate/profile/cv-parse',
+    idToken: token,
+    body: {
+      if (rawText != null && rawText.trim().isNotEmpty)
+        'rawText': rawText.trim(),
+    },
+  );
 }

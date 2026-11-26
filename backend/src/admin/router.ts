@@ -112,10 +112,13 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
 
   router.get('/v1/admin/companies', identity, account, admin, async (request, response) => {
     if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');
-    const query = DirectoryQuery.parse(request.query);
-    const where: Prisma.CompanyWhereInput = query.q
-      ? { name: { contains: query.q, mode: 'insensitive' } }
-      : {};
+    const query = DirectoryQuery.extend({
+      verificationStatus: z.enum(['UNVERIFIED', 'PENDING', 'VERIFIED', 'REJECTED']).optional(),
+    }).parse(request.query);
+    const where: Prisma.CompanyWhereInput = {
+      ...(query.q ? { name: { contains: query.q, mode: 'insensitive' } } : {}),
+      ...(query.verificationStatus ? { verificationStatus: query.verificationStatus } : {}),
+    };
     const [companies, total] = await Promise.all([
       options.prisma.company.findMany({
         where,
@@ -141,6 +144,10 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
         name: company.name,
         industryKey: company.industryKey,
         address: company.address,
+        taxCode: company.taxCode,
+        verificationStatus: company.verificationStatus,
+        verificationNote: company.verificationNote,
+        verifiedAt: company.verifiedAt,
         updatedAt: company.updatedAt,
         jobCount: company._count.jobs,
         currentRecruiter: currentLink?.recruiter ?? null,
@@ -629,6 +636,133 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
         reportStatus: report.status,
         readOnly: true,
         messages: conversation.messages.map(({ id, senderUserId, body, createdAt }) => ({ id, conversationId, senderUserId, text: body, createdAt })),
+      },
+      requestId: requestId(response),
+    });
+  });
+
+  router.patch('/v1/admin/companies/:companyId/verification', identity, account, admin, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');
+    const companyId = z.uuid().parse(request.params.companyId);
+    const input = z.object({
+      status: z.enum(['VERIFIED', 'REJECTED']),
+      note: z.string().trim().max(1000).optional(),
+    }).strict().parse(request.body);
+    const actor = adminActor(request);
+    const occurredAt = now();
+
+    const updated = await options.prisma.$transaction(async (transaction) => {
+      const existing = await transaction.company.findUnique({
+        where: { id: companyId },
+        include: { recruiters: { where: { endedAt: null }, select: { recruiterUserId: true } } },
+      });
+      if (!existing) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Company was not found.');
+
+      const company = await transaction.company.update({
+        where: { id: companyId },
+        data: {
+          verificationStatus: input.status,
+          verificationNote: input.note ?? null,
+          verifiedAt: input.status === 'VERIFIED' ? occurredAt : null,
+          verifiedById: actor.id,
+        },
+      });
+      await transaction.auditLog.create({
+        data: {
+          actorUserId: actor.id,
+          action: input.status === 'VERIFIED' ? 'COMPANY_VERIFIED' : 'COMPANY_VERIFICATION_REJECTED',
+          resourceType: 'Company',
+          resourceId: companyId,
+          reason: input.note ?? input.status,
+          requestId: requestId(response),
+          metadata: { status: input.status },
+        },
+      });
+      for (const link of existing.recruiters) {
+        const title = input.status === 'VERIFIED'
+          ? 'Công ty đã được xác minh'
+          : 'Yêu cầu xác minh công ty bị từ chối';
+        const body = input.status === 'VERIFIED'
+          ? `${existing.name} đã được gắn huy hiệu xác minh.`
+          : `${existing.name}: ${input.note ?? 'Vui lòng cập nhật lại thông tin xác minh.'}`;
+        const notification = await transaction.notification.create({
+          data: {
+            userId: link.recruiterUserId,
+            category: 'REPORT',
+            eventKey: 'COMPANY_VERIFICATION_UPDATED',
+            title,
+            body,
+            resourceType: 'COMPANY',
+            resourceId: companyId,
+            createdAt: occurredAt,
+          },
+        });
+        await transaction.outboxEvent.create({
+          data: {
+            eventType: 'COMPANY_VERIFICATION_UPDATED',
+            aggregateType: 'COMPANY',
+            aggregateId: companyId,
+            payload: {
+              recipientUserId: link.recruiterUserId,
+              notificationId: notification.id,
+              title,
+              body,
+              category: 'REPORT',
+              targetType: 'COMPANY',
+              targetId: companyId,
+            },
+            createdAt: occurredAt,
+          },
+        });
+      }
+      return company;
+    });
+
+    response.json({
+      success: true,
+      data: {
+        id: updated.id,
+        verificationStatus: updated.verificationStatus,
+        verificationNote: updated.verificationNote,
+        verifiedAt: updated.verifiedAt,
+      },
+      requestId: requestId(response),
+    });
+  });
+
+  router.get('/v1/admin/analytics', identity, account, admin, async (_request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Admin database is not configured.');
+    const [
+      totalUsers,
+      lockedUsers,
+      totalCompanies,
+      pendingVerifications,
+      verifiedCompanies,
+      activeJobs,
+      totalApplications,
+      openReports,
+    ] = await Promise.all([
+      options.prisma.user.count(),
+      options.prisma.user.count({ where: { status: 'LOCKED' } }),
+      options.prisma.company.count(),
+      options.prisma.company.count({ where: { verificationStatus: 'PENDING' } }),
+      options.prisma.company.count({ where: { verificationStatus: 'VERIFIED' } }),
+      options.prisma.job.count({ where: { status: 'ACTIVE', moderationStatus: 'NORMAL' } }),
+      options.prisma.application.count(),
+      options.prisma.jobReport.count({ where: { status: { in: ['SUBMITTED', 'REVIEWING'] } } }),
+    ]);
+
+    response.json({
+      success: true,
+      data: {
+        totalUsers,
+        lockedUsers,
+        totalCompanies,
+        pendingVerifications,
+        verifiedCompanies,
+        activeJobs,
+        totalApplications,
+        openReports,
       },
       requestId: requestId(response),
     });

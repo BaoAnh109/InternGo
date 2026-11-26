@@ -19,6 +19,13 @@ enum AccountStatus {
   DISABLED
 }
 
+enum CompanyVerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
 enum JobStatus {
   DRAFT
   ACTIVE
@@ -113,6 +120,7 @@ enum NotificationCategory {
   CHAT
   INTERVIEW
   REPORT
+  JOB_ALERT
 }
 
 enum AdminPermissionCode {
@@ -165,6 +173,7 @@ model User {
   auditLogs        AuditLog[]
   conversations    Conversation[]
   conversationReadStates ConversationReadState[]
+  jobAlerts        JobAlert[]
 
   @@map("users")
 }
@@ -179,6 +188,7 @@ model CandidateProfile {
   desiredEducationKey       String?      @map("desired_education_key") @db.VarChar(100)
   desiredLocation           String?      @map("desired_location") @db.VarChar(160)
   desiredJobTypeKey         String?      @map("desired_job_type_key") @db.VarChar(100)
+  isOpenToWork              Boolean      @default(true) @map("is_open_to_work")
   avatarFileId              String?      @unique @map("avatar_file_id") @db.Uuid
   primaryCvFileId           String?      @unique @map("primary_cv_file_id") @db.Uuid
   createdAt                 DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -268,8 +278,12 @@ model Company {
   contactEmail  String            @map("contact_email") @db.VarChar(320)
   contactPhone  String            @map("contact_phone") @db.VarChar(40)
   website       String?           @db.VarChar(2048)
-  taxCode       String?           @map("tax_code") @db.VarChar(100)
-  logoFileId    String?           @unique @map("logo_file_id") @db.Uuid
+  taxCode            String?                    @map("tax_code") @db.VarChar(100)
+  verificationStatus CompanyVerificationStatus  @default(UNVERIFIED) @map("verification_status")
+  verificationNote   String?                    @map("verification_note") @db.Text
+  verifiedAt         DateTime?                  @map("verified_at") @db.Timestamptz(6)
+  verifiedById       String?                    @map("verified_by_id") @db.Uuid
+  logoFileId         String?                    @unique @map("logo_file_id") @db.Uuid
   coverFileId   String?           @unique @map("cover_file_id") @db.Uuid
   createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -311,6 +325,8 @@ model Job {
   applicationDeadline  DateTime               @map("application_deadline") @db.Timestamptz(6)
   status               JobStatus              @default(DRAFT)
   moderationStatus     JobModerationStatus    @default(NORMAL) @map("moderation_status")
+  viewCount            Int                    @default(0) @map("view_count")
+  screeningQuestions   Json                   @default("[]") @map("screening_questions")
   createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   company              Company                @relation(fields: [companyId], references: [id], onDelete: Restrict)
@@ -383,6 +399,7 @@ model Application {
   idempotencyKey        String?                  @map("idempotency_key") @db.VarChar(200)
   terminalReasonCode    String?                  @map("terminal_reason_code") @db.VarChar(100)
   terminalReasonDetail  String?                  @map("terminal_reason_detail") @db.Text
+  screeningAnswers      Json                     @default("[]") @map("screening_answers")
   candidate             User                     @relation("ApplicationCandidate", fields: [candidateUserId], references: [id], onDelete: Restrict)
   job                   Job                      @relation(fields: [jobId], references: [id], onDelete: Restrict)
   snapshot              ApplicationSnapshot?
@@ -773,4 +790,20 @@ model PersonalLink {
   profile         CandidateProfile @relation(fields: [candidateUserId], references: [userId], onDelete: Cascade)
   @@index([candidateUserId])
   @@map("personal_links")
+}
+
+model JobAlert {
+  id              String   @id @default(uuid()) @db.Uuid
+  candidateUserId String   @map("candidate_user_id") @db.Uuid
+  keyword         String?  @db.VarChar(160)
+  industryKey     String?  @map("industry_key") @db.VarChar(100)
+  location        String?  @db.VarChar(160)
+  jobTypeKey      String?  @map("job_type_key") @db.VarChar(100)
+  workModeKey     String?  @map("work_mode_key") @db.VarChar(100)
+  salaryMin       Decimal? @map("salary_min") @db.Decimal(14, 2)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  candidate       User     @relation(fields: [candidateUserId], references: [id], onDelete: Cascade)
+
+  @@index([candidateUserId, createdAt])
+  @@map("job_alerts")
 }

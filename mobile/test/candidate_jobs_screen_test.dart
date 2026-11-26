@@ -25,6 +25,8 @@ class _FakeJobsRepository extends Fake implements JobsRepository {
     String? location,
     String? jobType,
     String? workMode,
+    num? salaryMin,
+    String sort = 'newest',
     int page = 1,
   }) async => const JobPageModel(
     items: [],

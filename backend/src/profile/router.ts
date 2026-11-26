@@ -19,6 +19,7 @@ const ProfilePatch = z.object({
   desiredIndustryKey: nullableText(100),
   desiredEducationKey: nullableText(100),
   desiredJobTypeKey: nullableText(100),
+  isOpenToWork: z.boolean().optional(),
   avatarFileId: z.uuid().nullable().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, {
   message: 'At least one profile field is required.',
@@ -110,6 +111,7 @@ async function loadCandidateProfile(prisma: PrismaClient, userId: string, accoun
     desiredEducationKey: profile.desiredEducationKey,
     desiredLocation: profile.desiredLocation,
     desiredJobTypeKey: profile.desiredJobTypeKey,
+    isOpenToWork: profile.isOpenToWork,
     avatarFileId: profile.avatarFileId,
     primaryCv: profile.primaryCvFile ? {
       id: profile.primaryCvFile.id,
@@ -195,6 +197,7 @@ export function createProfileRouter(options: {
     if (profileInput.desiredIndustryKey !== undefined) data.desiredIndustryKey = profileInput.desiredIndustryKey;
     if (profileInput.desiredEducationKey !== undefined) data.desiredEducationKey = profileInput.desiredEducationKey;
     if (profileInput.desiredJobTypeKey !== undefined) data.desiredJobTypeKey = profileInput.desiredJobTypeKey;
+    if (profileInput.isOpenToWork !== undefined) data.isOpenToWork = profileInput.isOpenToWork;
     if (avatarFileId !== undefined) data.avatarFileId = avatarFileId;
 
     await options.prisma.$transaction(async (transaction) => {
@@ -300,6 +303,45 @@ export function createProfileRouter(options: {
       select: { id: true, name: true },
     });
     response.json({ success: true, data: skills, requestId: requestId(response) });
+  });
+
+  router.post('/v1/candidate/profile/cv-parse', identity, account, candidate, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The profile database is not configured.');
+    const input = z.object({
+      text: z.string().max(50_000).optional(),
+    }).strict().parse(request.body ?? {});
+
+    const userId = requireCandidateUserId(request);
+    const profile = await options.prisma.candidateProfile.findUnique({
+      where: { userId },
+      select: { introduction: true, phone: true, contactEmail: true, primaryCvFile: { select: { objectPath: true } } },
+    });
+    const sourceText = [
+      input.text ?? '',
+      profile?.introduction ?? '',
+      profile?.primaryCvFile?.objectPath ?? '',
+    ].join('\n');
+
+    const phoneMatch = /(?:0|\+84)[0-9\s.-]{8,13}/.exec(sourceText);
+    const emailMatch = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.exec(sourceText);
+    const catalogSkills = await options.prisma.skill.findMany({
+      select: { id: true, name: true, normalizedName: true },
+      take: 200,
+    });
+    const lowerText = sourceText.toLowerCase();
+    const matchedSkills = catalogSkills
+      .filter((skill) => lowerText.includes(skill.name.toLowerCase()) || lowerText.includes(skill.normalizedName.toLowerCase()))
+      .map(({ id, name }) => ({ id, name }));
+
+    response.json({
+      success: true,
+      data: {
+        suggestedPhone: phoneMatch ? phoneMatch[0].replace(/[\s.-]/g, '') : null,
+        suggestedEmail: emailMatch ? emailMatch[0].toLowerCase() : null,
+        suggestedSkills: matchedSkills,
+      },
+      requestId: requestId(response),
+    });
   });
 
   return router;

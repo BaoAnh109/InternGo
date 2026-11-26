@@ -23,6 +23,7 @@ import '../features/reports/report_screens.dart';
 import '../features/profile/candidate_profile_screen.dart';
 import '../features/company/company_screens.dart';
 import '../features/jobs/recruiter_job_screens.dart';
+import '../features/jobs/recruiter_talent_screen.dart';
 import '../features/applications/application_screens.dart';
 import '../features/applications/application_pdf_viewer.dart';
 import '../features/interviews/interview_screens.dart';
@@ -190,6 +191,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const RecruiterJobsScreen(),
       ),
       GoRoute(
+        path: '/recruiter/talent',
+        builder: (context, state) => const RecruiterTalentScreen(),
+      ),
+      GoRoute(
         path: '/recruiter/companies/:companyId/jobs/new',
         builder: (context, state) => RecruiterJobEditorScreen(
           companyId: state.pathParameters['companyId']!,
@@ -265,6 +270,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/admin/company-transfer',
         builder: (context, state) => const AdminCompanyTransferScreen(),
+      ),
+      GoRoute(
+        path: '/admin/company-verification',
+        builder: (context, state) => const AdminCompanyVerificationScreen(),
       ),
       GoRoute(
         path: '/admin/capabilities',

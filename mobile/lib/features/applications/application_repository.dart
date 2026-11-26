@@ -19,6 +19,7 @@ class ApplicationRepository {
     required String idempotencyKey,
     required String documentSource,
     required bool shareConsentAccepted,
+    List<Map<String, dynamic>> screeningAnswers = const [],
   }) => _api.postObject(
     'v1/jobs/$jobId/applications',
     idToken: token,
@@ -26,6 +27,7 @@ class ApplicationRepository {
     body: {
       'documentSource': documentSource,
       'shareConsentAccepted': shareConsentAccepted,
+      if (screeningAnswers.isNotEmpty) 'screeningAnswers': screeningAnswers,
     },
   );
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_skeletons.dart';
 import '../../core/widgets/authenticated_image.dart';
@@ -35,6 +36,7 @@ class _CompanyManagementScreenState
   String? _industry;
   bool _loading = true;
   bool _saving = false;
+  bool _submittingVerification = false;
   String? _uploadingImagePurpose;
   String? _error;
 
@@ -167,6 +169,92 @@ class _CompanyManagementScreenState
       );
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _requestVerification() async {
+    final companyId = _selectedCompanyId;
+    if (companyId == null || _submittingVerification) return;
+    final taxController = TextEditingController(text: _taxCode.text.trim());
+    final noteController = TextEditingController();
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Xác thực doanh nghiệp (KYC)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: taxController,
+              decoration: const InputDecoration(
+                labelText: 'Mã số thuế doanh nghiệp',
+                hintText: 'VD: 0312345678',
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: noteController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú / Link GPKD (tùy chọn)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Gửi duyệt'),
+          ),
+        ],
+      ),
+    );
+    if (submitted != true || !mounted) {
+      taxController.dispose();
+      noteController.dispose();
+      return;
+    }
+    final taxCode = taxController.text.trim();
+    final note = noteController.text.trim();
+    if (taxCode.isEmpty) {
+      taxController.dispose();
+      noteController.dispose();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập mã số thuế doanh nghiệp.')),
+      );
+      return;
+    }
+    setState(() => _submittingVerification = true);
+    try {
+      final token = await _token();
+      await ref.read(companyRepositoryProvider).submitVerification(
+        token: token,
+        companyId: companyId,
+        taxCode: taxCode,
+        note: note.isEmpty ? null : note,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã gửi hồ sơ xác thực doanh nghiệp.')),
+      );
+      await _load();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is ApiFailure ? error.message : 'Không thể gửi yêu cầu.',
+          ),
+        ),
+      );
+    } finally {
+      taxController.dispose();
+      noteController.dispose();
+      if (mounted) setState(() => _submittingVerification = false);
     }
   }
 
@@ -423,12 +511,36 @@ class _CompanyManagementScreenState
                       },
                     ),
                   ],
-                  if (_selectedCompanyId != null) ...[
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: () => context.push(
-                        '/recruiter/company/${_selectedCompanyId!}/notices',
-                      ),
+                      if (_selectedCompanyId != null) ...[
+                        const SizedBox(height: 12),
+                        Builder(
+                          builder: (context) {
+                            final selectedCompany = _companies
+                                .where(
+                                  (company) => company['id'] == _selectedCompanyId,
+                                )
+                                .firstOrNull;
+                            final status =
+                                selectedCompany?['verificationStatus']
+                                    as String? ??
+                                'UNVERIFIED';
+                            final note =
+                                selectedCompany?['verificationNote'] as String?;
+                            return _CompanyVerificationCard(
+                              status: status,
+                              note: note,
+                              submitting: _submittingVerification,
+                              onSubmit: _requestVerification,
+                            );
+                          },
+                        ),
+                      ],
+                      if (_selectedCompanyId != null) ...[
+                        const SizedBox(height: 12),
+                        OutlinedButton.icon(
+                          onPressed: () => context.push(
+                            '/recruiter/company/${_selectedCompanyId!}/notices',
+                          ),
                       icon: const Icon(Icons.gavel_outlined),
                       label: const Text('Thông báo kiểm duyệt'),
                     ),
@@ -661,6 +773,69 @@ class _CompanyMessage extends StatelessWidget {
       ),
     ),
   );
+}
+
+class _CompanyVerificationCard extends StatelessWidget {
+  const _CompanyVerificationCard({
+    required this.status,
+    required this.note,
+    required this.submitting,
+    required this.onSubmit,
+  });
+
+  final String status;
+  final String? note;
+  final bool submitting;
+  final VoidCallback onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final (label, color, icon) = switch (status) {
+      'VERIFIED' => ('Đã xác thực', colors.success, Icons.verified_rounded),
+      'PENDING' => ('Đang chờ duyệt', colors.warning, Icons.hourglass_top),
+      'REJECTED' => ('Bị từ chối', colors.danger, Icons.error_outline),
+      _ => ('Chưa xác thực', colors.textSecondary, Icons.verified_outlined),
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, color: color, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Trạng thái xác thực: $label',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.titleSmall?.copyWith(color: color),
+                  ),
+                ),
+              ],
+            ),
+            if (note != null && note!.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(note!, style: Theme.of(context).textTheme.bodySmall),
+            ],
+            if (status == 'UNVERIFIED' || status == 'REJECTED') ...[
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: submitting ? null : onSubmit,
+                icon: const Icon(Icons.verified_user_outlined, size: 18),
+                label: submitting
+                    ? const ButtonLoadingDots()
+                    : const Text('Gửi yêu cầu xác thực (KYC)'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 String? _required(String? value) =>

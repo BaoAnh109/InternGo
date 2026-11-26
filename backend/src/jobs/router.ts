@@ -19,6 +19,12 @@ type JobWithDetails = Prisma.JobGetPayload<{ include: typeof JobInclude }>;
 type JobRepository = Pick<PrismaClient, 'job'>;
 type EditableJobStatus = 'DRAFT' | 'ACTIVE' | 'PAUSED';
 
+const ScreeningQuestionSchema = z.object({
+  id: z.string().trim().min(1).max(64),
+  question: z.string().trim().min(1).max(500),
+  required: z.boolean().default(false),
+}).strict();
+
 const JobStatusSchema = z.enum(['DRAFT', 'ACTIVE', 'PAUSED', 'CLOSED', 'EXPIRED']);
 const JobFields = z.object({
   title: z.string().trim().max(200).optional(),
@@ -33,6 +39,7 @@ const JobFields = z.object({
   salaryMax: z.number().nonnegative().nullable().optional(),
   salaryPeriodKey: z.string().trim().max(100).nullable().optional(),
   applicationDeadline: z.iso.datetime({ offset: true }).optional(),
+  screeningQuestions: z.array(ScreeningQuestionSchema).max(5).optional(),
   skillIds: z.array(z.uuid()).max(100).optional().refine((ids) => ids === undefined || new Set(ids).size === ids.length, {
     message: 'Skill IDs must be unique.',
   }),
@@ -76,6 +83,8 @@ const JobListQuery = z.object({
   industry: z.string().trim().max(100).optional(),
   jobType: z.string().trim().max(100).optional(),
   workMode: z.string().trim().max(100).optional(),
+  salaryMin: z.coerce.number().nonnegative().optional(),
+  sort: z.enum(['newest', 'salary_desc']).default('newest'),
 });
 
 const CompanyJobQuery = z.object({
@@ -104,6 +113,7 @@ function mapJob(job: JobWithDetails) {
       description: job.company.description,
       address: job.company.address,
       website: job.company.website,
+      verificationStatus: (job.company as { verificationStatus?: string }).verificationStatus ?? 'UNVERIFIED',
       logoFileId: job.company.logoFileId,
       coverFileId: job.company.coverFileId,
     },
@@ -121,6 +131,10 @@ function mapJob(job: JobWithDetails) {
     applicationDeadline: job.applicationDeadline,
     status: job.status,
     moderationStatus: job.moderationStatus,
+    viewCount: (job as { viewCount?: number }).viewCount ?? 0,
+    screeningQuestions: Array.isArray((job as { screeningQuestions?: unknown }).screeningQuestions)
+      ? (job as { screeningQuestions: unknown[] }).screeningQuestions
+      : [],
     skillIds: job.skills.map(({ skillId }) => skillId),
     skills: job.skills.map(({ skill }) => ({ id: skill.id, name: skill.name })),
     createdAt: job.createdAt,
@@ -258,14 +272,25 @@ export function createJobsRouter(options: {
         ...(query.industry ? [{ company: { is: { industryKey: query.industry } } }] : []),
         ...(query.jobType ? [{ jobTypeKey: query.jobType }] : []),
         ...(query.workMode ? [{ workModeKey: query.workMode }] : []),
+        ...(query.salaryMin !== undefined
+          ? [{
+              OR: [
+                { salaryMaximum: { gte: query.salaryMin } },
+                { salaryMinimum: { gte: query.salaryMin } },
+              ],
+            }]
+          : []),
         ...(query.skillIds.length > 0 ? [{ skills: { some: { skillId: { in: query.skillIds } } } }] : []),
       ],
     };
+    const orderBy: Prisma.JobOrderByWithRelationInput[] = query.sort === 'salary_desc'
+      ? [{ salaryMaximum: { sort: 'desc', nulls: 'last' } }, { salaryMinimum: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }]
+      : [{ createdAt: 'desc' }, { id: 'desc' }];
     const [jobs, total] = await Promise.all([
       options.prisma.job.findMany({
         where,
         include: JobInclude,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy,
         skip: (query.page - 1) * query.pageSize,
         take: query.pageSize,
       }),
@@ -287,6 +312,13 @@ export function createJobsRouter(options: {
       include: JobInclude,
     });
     if (!publicJob) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Job was not found.');
+    if (typeof options.prisma.job.updateMany === 'function') {
+      try {
+        await options.prisma.job.updateMany({ where: { id: jobId }, data: { viewCount: { increment: 1 } } });
+      } catch {
+        // Ignore view count increment errors on read
+      }
+    }
     response.json({ success: true, data: mapJob(publicJob), requestId: requestId(response) });
   });
 
@@ -388,6 +420,7 @@ export function createJobsRouter(options: {
         salaryMaximum: input.salaryMax ?? null,
         salaryPeriodKey: input.salaryPeriodKey ?? null,
         applicationDeadline: new Date(input.applicationDeadline),
+        ...(input.screeningQuestions !== undefined ? { screeningQuestions: input.screeningQuestions } : {}),
         skills: { create: input.skillIds.map((skillId) => ({ skill: { connect: { id: skillId } } })) },
         statusHistory: { create: { fromStatus: null, toStatus: 'DRAFT', actorType: 'USER', actorUserId: userId } },
       },
@@ -412,6 +445,13 @@ export function createJobsRouter(options: {
       include: JobInclude,
     });
     if (!publicJob) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Job was not found.');
+    if (typeof options.prisma.job.updateMany === 'function') {
+      try {
+        await options.prisma.job.updateMany({ where: { id: jobId }, data: { viewCount: { increment: 1 } } });
+      } catch {
+        // Ignore view count increment errors on read
+      }
+    }
     let isSaved: boolean | undefined;
     if (request.authenticatedUser!.role === 'CANDIDATE' && typeof options.prisma.savedJob?.findUnique === 'function') {
       const saved = await options.prisma.savedJob.findUnique({
@@ -468,6 +508,7 @@ export function createJobsRouter(options: {
         ...(input.salaryPeriodKey === undefined ? {} : { salaryPeriodKey: input.salaryPeriodKey }),
         ...(input.salaryMin === undefined ? {} : { salaryMinimum: input.salaryMin }),
         ...(input.salaryMax === undefined ? {} : { salaryMaximum: input.salaryMax }),
+        ...(input.screeningQuestions === undefined ? {} : { screeningQuestions: input.screeningQuestions }),
         ...(applicationDeadline === undefined ? {} : { applicationDeadline: new Date(applicationDeadline) }),
       };
       const updateResult = await transaction.job.updateMany({
@@ -517,6 +558,58 @@ export function createJobsRouter(options: {
       await transaction.jobStatusHistory.create({
         data: { jobId, fromStatus: 'DRAFT', toStatus: 'ACTIVE', actorType: 'USER', actorUserId: userId },
       });
+      if (typeof (transaction as unknown as { jobAlert?: { findMany?: unknown } }).jobAlert?.findMany === 'function') {
+        const alerts = await transaction.jobAlert.findMany({
+          where: { candidate: { status: 'ACTIVE' } },
+          take: 200,
+        });
+        const jobSalary = Number(job.salaryMaximum ?? job.salaryMinimum ?? 0);
+        const titleLower = `${job.title} ${job.description}`.toLowerCase();
+        const locationLower = (job.location ?? '').toLowerCase();
+        const matchedUsers = new Set<string>();
+        for (const alert of alerts) {
+          if (alert.industryKey && alert.industryKey !== job.company.industryKey) continue;
+          if (alert.jobTypeKey && alert.jobTypeKey !== job.jobTypeKey) continue;
+          if (alert.workModeKey && alert.workModeKey !== job.workModeKey) continue;
+          if (alert.location && !locationLower.includes(alert.location.toLowerCase())) continue;
+          if (alert.keyword && !titleLower.includes(alert.keyword.toLowerCase())) continue;
+          if (alert.salaryMin != null && jobSalary < Number(alert.salaryMin)) continue;
+          matchedUsers.add(alert.candidateUserId);
+        }
+        for (const recipientUserId of matchedUsers) {
+          const title = 'Việc làm mới phù hợp với bạn';
+          const body = `${job.title} tại ${job.company.name}`;
+          const notification = await transaction.notification.create({
+            data: {
+              userId: recipientUserId,
+              category: 'JOB_ALERT',
+              eventKey: 'JOB_ALERT_MATCHED',
+              title,
+              body,
+              resourceType: 'JOB',
+              resourceId: jobId,
+              createdAt: transitionAt,
+            },
+          });
+          await transaction.outboxEvent.create({
+            data: {
+              eventType: 'JOB_ALERT_MATCHED',
+              aggregateType: 'JOB',
+              aggregateId: jobId,
+              payload: {
+                recipientUserId,
+                notificationId: notification.id,
+                title,
+                body,
+                category: 'JOB_ALERT',
+                targetType: 'JOB',
+                targetId: jobId,
+              },
+              createdAt: transitionAt,
+            },
+          });
+        }
+      }
       return transaction.job.findUnique({ where: { id: jobId }, include: JobInclude }) as Promise<JobWithDetails | null>;
     });
     if (!published) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Job was not found.');
@@ -617,6 +710,80 @@ export function createJobsRouter(options: {
       meta: pagination(query.page, query.pageSize, total),
       requestId: requestId(response),
     });
+  });
+
+  router.get('/v1/job-alerts', identity, account, candidate, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Job database is not configured.');
+    const alerts = await options.prisma.jobAlert.findMany({
+      where: { candidateUserId: requireUserId(request) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 20,
+    });
+    response.json({
+      success: true,
+      data: alerts.map((a) => ({
+        id: a.id,
+        keyword: a.keyword,
+        industryKey: a.industryKey,
+        location: a.location,
+        jobTypeKey: a.jobTypeKey,
+        workModeKey: a.workModeKey,
+        salaryMin: a.salaryMin == null ? null : Number(a.salaryMin),
+        createdAt: a.createdAt,
+      })),
+      requestId: requestId(response),
+    });
+  });
+
+  router.post('/v1/job-alerts', identity, account, candidate, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Job database is not configured.');
+    const input = z.object({
+      keyword: z.string().trim().max(160).nullable().optional(),
+      industryKey: z.string().trim().max(100).nullable().optional(),
+      location: z.string().trim().max(160).nullable().optional(),
+      jobTypeKey: z.string().trim().max(100).nullable().optional(),
+      workModeKey: z.string().trim().max(100).nullable().optional(),
+      salaryMin: z.number().nonnegative().nullable().optional(),
+    }).strict().parse(request.body);
+    validateCatalogKey(input.industryKey, 'industryKey', options.catalogs.industries);
+    validateCatalogKey(input.jobTypeKey, 'jobTypeKey', options.catalogs.jobTypes);
+    validateCatalogKey(input.workModeKey, 'workModeKey', options.catalogs.workModes);
+
+    const alert = await options.prisma.jobAlert.create({
+      data: {
+        candidateUserId: requireUserId(request),
+        keyword: input.keyword ?? null,
+        industryKey: input.industryKey ?? null,
+        location: input.location ?? null,
+        jobTypeKey: input.jobTypeKey ?? null,
+        workModeKey: input.workModeKey ?? null,
+        salaryMin: input.salaryMin ?? null,
+      },
+    });
+    response.status(201).json({
+      success: true,
+      data: {
+        id: alert.id,
+        keyword: alert.keyword,
+        industryKey: alert.industryKey,
+        location: alert.location,
+        jobTypeKey: alert.jobTypeKey,
+        workModeKey: alert.workModeKey,
+        salaryMin: alert.salaryMin == null ? null : Number(alert.salaryMin),
+        createdAt: alert.createdAt,
+      },
+      requestId: requestId(response),
+    });
+  });
+
+  router.delete('/v1/job-alerts/:alertId', identity, account, candidate, async (request, response) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The Job database is not configured.');
+    const alertId = z.uuid().parse(request.params.alertId);
+    const deleted = await options.prisma.jobAlert.deleteMany({
+      where: { id: alertId, candidateUserId: requireUserId(request) },
+    });
+    if (deleted.count === 0) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Job alert was not found.');
+    response.status(204).end();
   });
 
   return router;

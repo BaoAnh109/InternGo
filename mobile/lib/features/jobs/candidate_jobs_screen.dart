@@ -14,6 +14,7 @@ import '../notifications/notification_bell_button.dart';
 import 'candidate_browse_components.dart';
 import 'job_models.dart';
 import 'jobs_providers.dart';
+import 'jobs_repository.dart';
 
 enum _JobTab { discover, recommended, saved }
 
@@ -50,6 +51,8 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
   String? _jobType;
   String? _workMode;
   String? _workModeLabel;
+  int? _salaryMin;
+  String _sort = 'newest';
 
   @override
   void initState() {
@@ -86,6 +89,8 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
         location: _location,
         jobType: _jobType,
         workMode: _workMode,
+        salaryMin: _salaryMin,
+        sort: _sort,
       ),
       _JobTab.recommended => repository.recommendations(token: token!),
       _JobTab.saved => repository.saved(token: token!),
@@ -190,6 +195,46 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Không thể tải danh mục bộ lọc.')),
+    );
+  }
+
+  Future<void> _chooseAdvancedFilters() async {
+    final result = await showModalBottomSheet<({int? salaryMin, String sort})>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _AdvancedFilterSheet(
+        initialSalaryMin: _salaryMin,
+        initialSort: _sort,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _salaryMin = result.salaryMin;
+      _sort = result.sort;
+      _page = _load();
+    });
+  }
+
+  Future<void> _openJobAlertsSheet() async {
+    final token = await _token();
+    if (!mounted) return;
+    if (token == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng đăng nhập để dùng Job Alerts.')),
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _JobAlertsSheet(
+        token: token,
+        repository: ref.read(jobsRepositoryProvider),
+        currentKeyword: _searchController.text.trim(),
+        currentWorkMode: _workMode,
+        currentJobType: _jobType,
+        currentSalaryMin: _salaryMin,
+      ),
     );
   }
 
@@ -344,6 +389,34 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                         _JobTab.saved => 'Danh sách đã lưu',
                       },
                       resultCount: snapshot.data?.total,
+                      trailing: _tab == _JobTab.discover
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                IconButton(
+                                  tooltip: 'Lương & Sắp xếp',
+                                  onPressed: _chooseAdvancedFilters,
+                                  icon: Icon(
+                                    Icons.filter_list_rounded,
+                                    color:
+                                        (_salaryMin != null ||
+                                            _sort != 'newest')
+                                        ? context.appColors.primary
+                                        : context.appColors.textSecondary,
+                                  ),
+                                ),
+                                if (!isGuest)
+                                  IconButton(
+                                    tooltip: 'Thông báo việc làm',
+                                    onPressed: _openJobAlertsSheet,
+                                    icon: Icon(
+                                      Icons.notifications_active_outlined,
+                                      color: context.appColors.primary,
+                                    ),
+                                  ),
+                              ],
+                            )
+                          : null,
                     ),
                   ),
                   if (snapshot.connectionState == ConnectionState.waiting &&
@@ -726,13 +799,29 @@ class _JobDetailHero extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    job.displayCompanyName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: colors.heroText,
-                    ),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          job.displayCompanyName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(color: colors.heroText),
+                        ),
+                      ),
+                      if (job.isCompanyVerified) ...[
+                        const SizedBox(width: 6),
+                        Tooltip(
+                          message: 'Nhà tuyển dụng đã xác thực',
+                          child: Icon(
+                            Icons.verified_rounded,
+                            size: 18,
+                            color: colors.heroText,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -752,6 +841,8 @@ class _JobDetailHero extends StatelessWidget {
               children: [
                 _HeroBadge(label: _catalogLabel(job.jobTypeKey)),
                 _HeroBadge(label: _catalogLabel(job.workModeKey)),
+                if (job.viewCount > 0)
+                  _HeroBadge(label: '${job.viewCount} lượt xem'),
               ].where((badge) => badge.label.isNotEmpty).toList(growable: false),
             ),
             const SizedBox(height: 18),
@@ -933,13 +1024,29 @@ class _JobCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        job.displayCompanyName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: colors.primary,
-                        ),
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              job.displayCompanyName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(color: colors.primary),
+                            ),
+                          ),
+                          if (job.isCompanyVerified) ...[
+                            const SizedBox(width: 5),
+                            Tooltip(
+                              message: 'Đã xác thực',
+                              child: Icon(
+                                Icons.verified_rounded,
+                                size: 16,
+                                color: colors.primary,
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
                     Icon(
@@ -1150,4 +1257,293 @@ String _errorMessage(Object? error) => error is ApiFailure
 String _date(DateTime value) {
   final date = value.toLocal();
   return '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
+}
+
+class _AdvancedFilterSheet extends StatefulWidget {
+  const _AdvancedFilterSheet({
+    required this.initialSalaryMin,
+    required this.initialSort,
+  });
+
+  final int? initialSalaryMin;
+  final String initialSort;
+
+  @override
+  State<_AdvancedFilterSheet> createState() => _AdvancedFilterSheetState();
+}
+
+class _AdvancedFilterSheetState extends State<_AdvancedFilterSheet> {
+  int? _salaryMin;
+  late String _sort;
+
+  @override
+  void initState() {
+    super.initState();
+    _salaryMin = widget.initialSalaryMin;
+    _sort = widget.initialSort;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final salaryOptions = <(String, int?)>[
+      ('Tất cả', null),
+      ('Từ 3 triệu', 3000000),
+      ('Từ 5 triệu', 5000000),
+      ('Từ 8 triệu', 8000000),
+      ('Từ 12 triệu', 12000000),
+    ];
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Bộ lọc nâng cao',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Mức lương tối thiểu',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, value) in salaryOptions)
+                  ChoiceChip(
+                    label: Text(label),
+                    selected: _salaryMin == value,
+                    onSelected: (_) => setState(() => _salaryMin = value),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Text('Sắp xếp', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'newest', label: Text('Mới nhất')),
+                ButtonSegment(
+                  value: 'salary_desc',
+                  label: Text('Lương cao nhất'),
+                ),
+              ],
+              selected: {_sort},
+              onSelectionChanged: (v) => setState(() => _sort = v.first),
+            ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () =>
+                      Navigator.of(context).pop((salaryMin: null, sort: 'newest')),
+                  child: const Text('Đặt lại'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () => Navigator.of(
+                    context,
+                  ).pop((salaryMin: _salaryMin, sort: _sort)),
+                  child: const Text('Áp dụng'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _JobAlertsSheet extends StatefulWidget {
+  const _JobAlertsSheet({
+    required this.token,
+    required this.repository,
+    required this.currentKeyword,
+    required this.currentWorkMode,
+    required this.currentJobType,
+    required this.currentSalaryMin,
+  });
+
+  final String token;
+  final JobsRepository repository;
+  final String currentKeyword;
+  final String? currentWorkMode;
+  final String? currentJobType;
+  final int? currentSalaryMin;
+
+  @override
+  State<_JobAlertsSheet> createState() => _JobAlertsSheetState();
+}
+
+class _JobAlertsSheetState extends State<_JobAlertsSheet> {
+  late Future<List<Map<String, dynamic>>> _alerts;
+  final _nameController = TextEditingController();
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController.text = widget.currentKeyword.isNotEmpty
+        ? 'Việc làm ${widget.currentKeyword}'
+        : 'Thông báo việc làm mới';
+    _alerts = widget.repository.jobAlerts(token: widget.token);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _reload() {
+    setState(() {
+      _alerts = widget.repository.jobAlerts(token: widget.token);
+    });
+  }
+
+  Future<void> _saveCurrent() async {
+    final name = _nameController.text.trim();
+    if (name.length < 2) return;
+    setState(() => _saving = true);
+    try {
+      await widget.repository.createJobAlert(
+        token: widget.token,
+        name: name,
+        keyword: widget.currentKeyword,
+        workModeKey: widget.currentWorkMode,
+        jobTypeKey: widget.currentJobType,
+        salaryMin: widget.currentSalaryMin,
+      );
+      _reload();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể lưu thông báo việc làm.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _deleteAlert(String id) async {
+    try {
+      await widget.repository.deleteJobAlert(token: widget.token, alertId: id);
+      _reload();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể xóa thông báo việc làm.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          16,
+          20,
+          20 + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Thông báo việc làm (Job Alerts)',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Nhận thông báo khi có việc làm mới khớp bộ lọc của bạn.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _nameController,
+                    decoration: const InputDecoration(
+                      labelText: 'Tên thông báo',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                FilledButton(
+                  onPressed: _saving ? null : _saveCurrent,
+                  child: _saving
+                      ? ButtonLoadingDots(color: colors.heroText)
+                      : const Text('Lưu'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Flexible(
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _alerts,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: AppShimmer(child: SkeletonBox(height: 56)),
+                    );
+                  }
+                  final items = snapshot.data ?? const [];
+                  if (items.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                        'Chưa có thông báo nào được lưu.',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    );
+                  }
+                  return ListView.separated(
+                    shrinkWrap: true,
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      final id = item['id'] as String? ?? '';
+                      final name = item['name'] as String? ?? 'Job Alert';
+                      final kw = item['keyword'] as String?;
+                      return ListTile(
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          side: BorderSide(color: colors.borderSubtle),
+                        ),
+                        leading: Icon(
+                          Icons.notifications_active_outlined,
+                          color: colors.primary,
+                        ),
+                        title: Text(name),
+                        subtitle: kw != null && kw.isNotEmpty
+                            ? Text('Từ khóa: $kw')
+                            : null,
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: id.isEmpty ? null : () => _deleteAlert(id),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

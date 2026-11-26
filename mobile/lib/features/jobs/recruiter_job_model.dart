@@ -1,3 +1,5 @@
+import 'job_models.dart';
+
 class RecruiterJobModel {
   const RecruiterJobModel({
     required this.id,
@@ -13,6 +15,8 @@ class RecruiterJobModel {
     this.jobTypeKey,
     this.workModeKey,
     this.location,
+    this.viewCount = 0,
+    this.screeningQuestions = const [],
   });
 
   final String id;
@@ -28,9 +32,12 @@ class RecruiterJobModel {
   final String? jobTypeKey;
   final String? workModeKey;
   final String? location;
+  final int viewCount;
+  final List<ScreeningQuestionModel> screeningQuestions;
 
   factory RecruiterJobModel.fromJson(Map<String, dynamic> json) {
     final skillIds = json['skillIds'];
+    final rawQuestions = json['screeningQuestions'];
     return RecruiterJobModel(
       id: json['id'] as String,
       title: json['title'] as String? ?? '',
@@ -49,6 +56,13 @@ class RecruiterJobModel {
       jobTypeKey: json['jobTypeKey'] as String?,
       workModeKey: json['workModeKey'] as String?,
       location: json['location'] as String?,
+      viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
+      screeningQuestions: rawQuestions is List
+          ? rawQuestions
+                .whereType<Map<String, dynamic>>()
+                .map(ScreeningQuestionModel.fromJson)
+                .toList(growable: false)
+          : const [],
     );
   }
 

@@ -8,6 +8,8 @@ import '../../app/theme_provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_motion.dart';
 import '../../core/widgets/app_skeletons.dart';
+import '../admin/admin_repository.dart';
+import '../jobs/jobs_providers.dart';
 import '../notifications/notification_bell_button.dart';
 import 'auth_models.dart';
 import 'auth_providers.dart';
@@ -705,9 +707,15 @@ class RoleHomeScreen extends ConsumerWidget {
         ),
         _RoleHomeAction(
           title: 'Hồ sơ công ty',
-          subtitle: 'Cập nhật thông tin',
+          subtitle: 'Cập nhật thông tin & KYC',
           icon: Icons.business_outlined,
           location: '/recruiter/company',
+        ),
+        _RoleHomeAction(
+          title: 'Tìm ứng viên',
+          subtitle: 'Tìm & mời ứng tuyển',
+          icon: Icons.person_search_outlined,
+          location: '/recruiter/talent',
         ),
         _RoleHomeAction(
           title: 'Tin nhắn',
@@ -717,6 +725,12 @@ class RoleHomeScreen extends ConsumerWidget {
         ),
       ],
       UserRole.admin => <_RoleHomeAction>[
+        const _RoleHomeAction(
+          title: 'Xác thực doanh nghiệp',
+          subtitle: 'Duyệt hồ sơ KYC công ty',
+          icon: Icons.verified_user_outlined,
+          location: '/admin/company-verification',
+        ),
         const _RoleHomeAction(
           title: 'Hàng đợi báo cáo',
           subtitle: 'Xem báo cáo cần xử lý',
@@ -775,7 +789,9 @@ class RoleHomeScreen extends ConsumerWidget {
               subtitle: subtitle,
               role: role,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 16),
+            _RoleAnalyticsSection(role: role),
+            const SizedBox(height: 20),
             Text('Lối tắt', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 4),
             Text(
@@ -819,6 +835,161 @@ class RoleHomeScreen extends ConsumerWidget {
               selectedIndex: 0,
             )
           : null,
+    );
+  }
+}
+
+class _RoleAnalyticsSection extends ConsumerWidget {
+  const _RoleAnalyticsSection({required this.role});
+
+  final UserRole role;
+
+  Future<Map<String, dynamic>?> _load(WidgetRef ref) async {
+    final user = await ref.read(firebaseUserProvider.future);
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) return null;
+    if (role == UserRole.recruiter) {
+      return ref.read(jobsRepositoryProvider).recruiterAnalytics(token: token);
+    }
+    if (role == UserRole.admin) {
+      return ref.read(adminRepositoryProvider).analytics(token: token);
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: _load(ref),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const AppShimmer(child: SkeletonBox(height: 86));
+        }
+        final data = snapshot.data;
+        if (data == null) return const SizedBox.shrink();
+        final kpis = role == UserRole.recruiter
+            ? <(String, String, IconData)>[
+                (
+                  'Tin đang tuyển',
+                  '${data['activeJobs'] ?? 0}/${data['totalJobs'] ?? 0}',
+                  Icons.work_outline,
+                ),
+                (
+                  'Lượt xem',
+                  '${data['totalViews'] ?? 0}',
+                  Icons.visibility_outlined,
+                ),
+                (
+                  'Ứng viên',
+                  '${data['totalApplications'] ?? 0}',
+                  Icons.people_outline,
+                ),
+                (
+                  'Phỏng vấn',
+                  '${data['upcomingInterviews'] ?? 0}',
+                  Icons.event_available_outlined,
+                ),
+              ]
+            : <(String, String, IconData)>[
+                (
+                  'Người dùng',
+                  '${data['totalUsers'] ?? 0}',
+                  Icons.group_outlined,
+                ),
+                (
+                  'Tin đang mở',
+                  '${data['activeJobs'] ?? 0}',
+                  Icons.work_outline,
+                ),
+                (
+                  'Chờ xác thực',
+                  '${data['pendingVerifications'] ?? 0}',
+                  Icons.verified_user_outlined,
+                ),
+                (
+                  'Báo cáo mở',
+                  '${data['openReports'] ?? 0}',
+                  Icons.flag_outlined,
+                ),
+              ];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Tổng quan KPI', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 10),
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 2.05,
+              children: [
+                for (final (label, value, icon) in kpis)
+                  _KpiStatCard(label: label, value: value, icon: icon),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _KpiStatCard extends StatelessWidget {
+  const _KpiStatCard({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
+
+  final String label;
+  final String value;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: colors.primarySurface,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: colors.primary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

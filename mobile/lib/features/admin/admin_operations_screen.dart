@@ -792,6 +792,261 @@ class _AdminCapabilitiesScreenState
   }
 }
 
+class AdminCompanyVerificationScreen extends ConsumerStatefulWidget {
+  const AdminCompanyVerificationScreen({super.key});
+
+  @override
+  ConsumerState<AdminCompanyVerificationScreen> createState() =>
+      _AdminCompanyVerificationScreenState();
+}
+
+class _AdminCompanyVerificationScreenState
+    extends ConsumerState<AdminCompanyVerificationScreen> {
+  String _statusFilter = 'PENDING';
+  late Future<ApiListResult> _companies;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _companies = _load();
+  }
+
+  Future<String> _token() async {
+    final user = await ref.read(firebaseUserProvider.future);
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return token;
+  }
+
+  Future<ApiListResult> _load() async {
+    final token = await _token();
+    return ref.read(adminRepositoryProvider).searchCompanies(
+      token: token,
+      verificationStatus: _statusFilter,
+      pageSize: 50,
+    );
+  }
+
+  void _reload() {
+    setState(() {
+      _companies = _load();
+    });
+  }
+
+  Future<void> _decide(Map<String, dynamic> company, String decision) async {
+    final companyId = company['id'] as String? ?? '';
+    if (companyId.isEmpty || _submitting) return;
+    final noteController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          decision == 'VERIFIED'
+              ? 'Xác thực doanh nghiệp'
+              : 'Từ chối xác thực',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(company['name'] as String? ?? 'Công ty'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: noteController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Ghi chú (tùy chọn)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(decision == 'VERIFIED' ? 'Xác nhận' : 'Từ chối'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      noteController.dispose();
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final token = await _token();
+      await ref.read(adminRepositoryProvider).verifyCompany(
+        token: token,
+        companyId: companyId,
+        decision: decision,
+        note: noteController.text.trim(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            decision == 'VERIFIED'
+                ? 'Đã xác thực doanh nghiệp.'
+                : 'Đã từ chối hồ sơ xác thực.',
+          ),
+        ),
+      );
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _adminError(error, 'Không thể cập nhật trạng thái xác thực.'),
+          ),
+        ),
+      );
+    } finally {
+      noteController.dispose();
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Xác thực doanh nghiệp')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'PENDING', label: Text('Chờ duyệt')),
+                ButtonSegment(value: 'VERIFIED', label: Text('Đã duyệt')),
+                ButtonSegment(value: 'REJECTED', label: Text('Từ chối')),
+              ],
+              selected: {_statusFilter},
+              onSelectionChanged: (v) {
+                setState(() {
+                  _statusFilter = v.first;
+                  _companies = _load();
+                });
+              },
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async => _reload(),
+              child: FutureBuilder<ApiListResult>(
+                future: _companies,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const JobListSkeleton();
+                  }
+                  if (snapshot.hasError) {
+                    return ListView(
+                      padding: const EdgeInsets.all(24),
+                      children: [
+                        _AdminInlineMessage(
+                          message: _adminError(
+                            snapshot.error!,
+                            'Không thể tải danh sách công ty.',
+                          ),
+                          isError: true,
+                        ),
+                      ],
+                    );
+                  }
+                  final items = snapshot.data?.items ?? const [];
+                  if (items.isEmpty) {
+                    return ListView(
+                      padding: const EdgeInsets.all(24),
+                      children: const [
+                        Center(
+                          child: Text(
+                            'Không có doanh nghiệp nào trong trạng thái này.',
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    itemCount: items.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final company = items[index];
+                      final taxCode = company['taxCode'] as String?;
+                      final note = company['verificationNote'] as String?;
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                company['name'] as String? ?? 'Công ty',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'MST: ${taxCode ?? 'Chưa cập nhật'} · ${company['address'] ?? '—'}',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              if (note != null && note.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Ghi chú: $note',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(color: colors.textSecondary),
+                                ),
+                              ],
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  if (_statusFilter != 'VERIFIED')
+                                    FilledButton.icon(
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => _decide(company, 'VERIFIED'),
+                                      icon: const Icon(
+                                        Icons.verified_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Duyệt'),
+                                    ),
+                                  if (_statusFilter != 'VERIFIED' &&
+                                      _statusFilter != 'REJECTED')
+                                    const SizedBox(width: 8),
+                                  if (_statusFilter != 'REJECTED')
+                                    OutlinedButton(
+                                      onPressed: _submitting
+                                          ? null
+                                          : () => _decide(company, 'REJECTED'),
+                                      child: const Text('Từ chối'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _AdminInlineMessage extends StatelessWidget {
   const _AdminInlineMessage({required this.message, this.isError = false});
 

@@ -25,6 +25,8 @@ class ApplyToJobScreen extends ConsumerStatefulWidget {
 class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
   Map<String, dynamic>? _profile;
   Map<String, dynamic>? _job;
+  List<ScreeningQuestionModel> _questions = const [];
+  final Map<String, TextEditingController> _answerControllers = {};
   String _documentSource = 'ELECTRONIC_PROFILE';
   bool _shareConsent = false;
   bool _loading = true;
@@ -36,6 +38,14 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _answerControllers.values) {
+      c.dispose();
+    }
+    super.dispose();
   }
 
   Future<String> _token() async {
@@ -66,6 +76,14 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
           'companyName': job.displayCompanyName,
           'deadline': job.applicationDeadline,
         };
+        _questions = job.screeningQuestions;
+        for (final c in _answerControllers.values) {
+          c.dispose();
+        }
+        _answerControllers.clear();
+        for (final q in _questions) {
+          _answerControllers[q.id] = TextEditingController();
+        }
         if (hasCv) _documentSource = 'PRIMARY_CV';
         _loading = false;
       });
@@ -79,11 +97,30 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
   }
 
   Future<void> _submit() async {
+    for (final q in _questions) {
+      if (q.required &&
+          (_answerControllers[q.id]?.text.trim().isEmpty ?? true)) {
+        setState(
+          () => _error = 'Vui lòng trả lời câu hỏi bắt buộc: "${q.question}"',
+        );
+        return;
+      }
+    }
     setState(() {
       _submitting = true;
       _error = null;
     });
     try {
+      final answers = _questions
+          .map(
+            (q) => {
+              'questionId': q.id,
+              'question': q.question,
+              'answer': _answerControllers[q.id]?.text.trim() ?? '',
+            },
+          )
+          .where((a) => (a['answer'] as String).isNotEmpty)
+          .toList(growable: false);
       final application = await ref
           .read(applicationRepositoryProvider)
           .create(
@@ -92,6 +129,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
             idempotencyKey: _idempotencyKey,
             documentSource: _documentSource,
             shareConsentAccepted: _shareConsent,
+            screeningAnswers: answers,
           );
       if (!mounted) return;
       ScaffoldMessenger.of(
@@ -152,6 +190,23 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              if (_questions.isNotEmpty) ...[
+                Text(
+                  'Câu hỏi sàng lọc từ nhà tuyển dụng',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                for (final q in _questions) ...[
+                  TextField(
+                    controller: _answerControllers[q.id],
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: q.required ? '${q.question} *' : q.question,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
               CheckboxListTile(
                 value: _shareConsent,
                 onChanged: (value) =>
@@ -543,6 +598,29 @@ class _ApplicationDetailScreenState
                     icon: const Icon(Icons.picture_as_pdf_outlined),
                     label: const Text('Xem tài liệu tại thời điểm ứng tuyển'),
                   ),
+                if (application?['screeningAnswers'] is List &&
+                    (application!['screeningAnswers'] as List).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Câu trả lời sàng lọc',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 6),
+                  for (final item
+                      in (application['screeningAnswers'] as List)
+                          .whereType<Map>())
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        title: Text(
+                          item['question'] as String? ?? 'Câu hỏi',
+                        ),
+                        subtitle: Text(
+                          item['answer'] as String? ?? '',
+                        ),
+                      ),
+                    ),
+                ],
                 if (application?['statusHistory'] is List) ...[
                   const SizedBox(height: 8),
                   Text(

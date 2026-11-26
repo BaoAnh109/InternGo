@@ -181,7 +181,7 @@ class _RecruiterJobsScreenState extends ConsumerState<RecruiterJobsScreen> {
                                   : job.title,
                             ),
                             subtitle: Text(
-                              '${job.statusLabel} · ${job.moderationStatus == 'HIDDEN' ? 'Đang bị ẩn' : 'Bình thường'}\nHạn: ${_date(job.applicationDeadline)}',
+                              '${job.statusLabel} · ${job.moderationStatus == 'HIDDEN' ? 'Đang bị ẩn' : 'Bình thường'} · ${job.viewCount} lượt xem\nHạn: ${_date(job.applicationDeadline)}',
                             ),
                             isThreeLine: true,
                             onTap: () =>
@@ -253,6 +253,7 @@ class _RecruiterJobEditorScreenState
   Map<String, dynamic> _catalogs = const {};
   List<Map<String, dynamic>> _skills = const [];
   Set<String> _selectedSkills = {};
+  final List<_ScreeningDraft> _screeningQuestions = [];
   RecruiterJobModel? _job;
   String? _jobType;
   String? _workMode;
@@ -275,6 +276,9 @@ class _RecruiterJobEditorScreenState
     _requirements.dispose();
     _benefits.dispose();
     _location.dispose();
+    for (final q in _screeningQuestions) {
+      q.controller.dispose();
+    }
     super.dispose();
   }
 
@@ -324,6 +328,20 @@ class _RecruiterJobEditorScreenState
           _selectedSkills = (detail['skillIds'] as List? ?? const [])
               .whereType<String>()
               .toSet();
+          for (final q in _screeningQuestions) {
+            q.controller.dispose();
+          }
+          _screeningQuestions
+            ..clear()
+            ..addAll(
+              _job!.screeningQuestions.map(
+                (q) => _ScreeningDraft(
+                  id: q.id,
+                  question: q.question,
+                  required: q.required,
+                ),
+              ),
+            );
         }
         _error = null;
         _loading = false;
@@ -369,6 +387,16 @@ class _RecruiterJobEditorScreenState
     'workModeKey': _workMode,
     'educationRequirementKey': _education,
     'skillIds': _selectedSkills.toList(growable: false),
+    'screeningQuestions': _screeningQuestions
+        .where((q) => q.controller.text.trim().isNotEmpty)
+        .map(
+          (q) => {
+            'id': q.id,
+            'question': q.controller.text.trim(),
+            'required': q.required,
+          },
+        )
+        .toList(growable: false),
     if (creating || _deadline != null)
       'applicationDeadline': _deadline?.toUtc().toIso8601String(),
   };
@@ -609,6 +637,81 @@ class _RecruiterJobEditorScreenState
                   ),
                   if (_skills.isEmpty)
                     const Text('Danh mục kỹ năng chưa được cấu hình.'),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Câu hỏi sàng lọc (${_screeningQuestions.length}/5)',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      if (!isReadOnly && _screeningQuestions.length < 5)
+                        TextButton.icon(
+                          onPressed: () => setState(
+                            () => _screeningQuestions.add(
+                              _ScreeningDraft(
+                                id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+                              ),
+                            ),
+                          ),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Thêm câu hỏi'),
+                        ),
+                    ],
+                  ),
+                  for (var i = 0; i < _screeningQuestions.length; i++) ...[
+                    const SizedBox(height: 8),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          children: [
+                            TextFormField(
+                              controller: _screeningQuestions[i].controller,
+                              enabled: !isReadOnly,
+                              decoration: InputDecoration(
+                                labelText: 'Câu hỏi ${i + 1}',
+                                hintText:
+                                    'VD: Bạn có thể thực tập tối thiểu mấy buổi/tuần?',
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: CheckboxListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    value: _screeningQuestions[i].required,
+                                    onChanged: isReadOnly
+                                        ? null
+                                        : (v) => setState(
+                                            () => _screeningQuestions[i]
+                                                    .required =
+                                                v ?? false,
+                                          ),
+                                    title: const Text('Bắt buộc trả lời'),
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                  ),
+                                ),
+                                if (!isReadOnly)
+                                  IconButton(
+                                    icon: const Icon(Icons.delete_outline),
+                                    onPressed: () {
+                                      setState(() {
+                                        final removed =
+                                            _screeningQuestions.removeAt(i);
+                                        removed.controller.dispose();
+                                      });
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (_error != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
@@ -670,6 +773,18 @@ class _RecruiterJobEditorScreenState
       onChanged: onChanged,
     );
   }
+}
+
+class _ScreeningDraft {
+  _ScreeningDraft({
+    required this.id,
+    String question = '',
+    this.required = false,
+  }) : controller = TextEditingController(text: question);
+
+  final String id;
+  final TextEditingController controller;
+  bool required;
 }
 
 class _JobManagementMessage extends StatelessWidget {
