@@ -58,7 +58,7 @@ const RuntimeEnvironment = z.object({
   APP_STAGE: z.enum(['local', 'development', 'production']).optional(),
   FIREBASE_CREDENTIAL_MODE: z.enum(['auto', 'adc', 'service-account']).default('auto'),
   RUN_SCHEDULER: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
-  DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(2),
   STORAGE_PROVIDER: z.enum(['firebase', 'supabase']).default('firebase'),
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_STORAGE_KEY: optionalString,
@@ -103,7 +103,7 @@ const RuntimeEnvironment = z.object({
   ),
   APPLICATION_CONSENT_TEXT_VERSION: optionalString,
   IDEMPOTENCY_TTL_SECONDS: z.coerce.number().int().positive().default(86_400),
-  SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1_000).default(10_000),
+  SCHEDULER_INTERVAL_MS: z.coerce.number().int().min(1_000).default(30_000),
   SCHEDULER_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(100),
 });
 

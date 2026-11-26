@@ -52,6 +52,10 @@ export function createApp(options: AppOptions = {}): Express {
   }));
   app.use(pinoHttp({
     logger,
+    autoLogging: {
+      ignore: (request) =>
+        request.url === '/api/health' || request.url === '/api/v1/health/ready',
+    },
     genReqId: (_request, response) => {
       const requestId = randomUUID();
       response.setHeader('X-Request-Id', requestId);

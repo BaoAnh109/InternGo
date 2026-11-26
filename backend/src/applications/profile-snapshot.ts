@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import PDFDocument from 'pdfkit';
+import { createConcurrencyLimiter } from '../shared/concurrency.js';
+
+const runPdfLimited = createConcurrencyLimiter(2);
 
 type ProfileForSnapshot = {
   fullName: string;
@@ -104,7 +107,7 @@ export async function generateProfilePdf(snapshot: CandidateProfileSnapshot, fon
   const resolvedFontPath = fontPath ?? resolve(process.cwd(), 'assets/fonts/BeVietnamPro-Regular.ttf');
   if (!existsSync(resolvedFontPath)) throw new Error(`The embedded PDF font is missing: ${resolvedFontPath}`);
 
-  return new Promise<Buffer>((resolveBuffer, reject) => {
+  return runPdfLimited(() => new Promise<Buffer>((resolveBuffer, reject) => {
     const document = new PDFDocument({ size: 'A4', margin: 48 });
     const chunks: Buffer[] = [];
     document.registerFont('BeVietnamPro', resolvedFontPath);
@@ -160,5 +163,5 @@ export async function generateProfilePdf(snapshot: CandidateProfileSnapshot, fon
     document.on('end', () => resolveBuffer(Buffer.concat(chunks)));
     document.on('error', reject);
     document.end();
-  });
+  }));
 }
