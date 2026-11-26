@@ -78,6 +78,10 @@ export function createFilesRouter(options: {
     }
 
     const ownerUserId = userId(request);
+    const previousProfile = await options.prisma.candidateProfile.findUnique?.({
+      where: { userId: ownerUserId },
+      select: { primaryCvFileId: true, primaryCvFile: true },
+    });
     const id = randomUUID();
     const objectPath = `private/users/${ownerUserId}/candidate-cv/${id}.pdf`;
     const sha256 = createHash('sha256').update(uploaded.buffer).digest('hex');
@@ -98,6 +102,13 @@ export function createFilesRouter(options: {
         await transaction.candidateProfile.update({ where: { userId: ownerUserId }, data: { primaryCvFileId: id } });
         return created;
       });
+      const previousFile = previousProfile?.primaryCvFile;
+      if (previousFile && previousFile.id !== id) {
+        await options.objectStore.delete(previousFile.objectPath).catch(() => undefined);
+        if (typeof options.prisma.storedFile?.delete === 'function') {
+          await options.prisma.storedFile.delete({ where: { id: previousFile.id } }).catch(() => undefined);
+        }
+      }
       response.json({ success: true, data: fileView(file), requestId: requestId(response) });
     } catch (error) {
       await options.objectStore.delete(objectPath).catch(() => undefined);
@@ -118,12 +129,18 @@ export function createFilesRouter(options: {
       return;
     }
     const file = profile.primaryCvFile;
-    let backup: Buffer;
+    let backup: Buffer | undefined;
     try {
       backup = await collectObject(options.objectStore, file.objectPath);
+    } catch {
+      // If the object is already missing in storage, allow unlinking the database record.
+    }
+    try {
       await options.objectStore.delete(file.objectPath);
     } catch {
-      throw new HttpError(503, 'DEPENDENCY_UNAVAILABLE', 'Private file storage could not remove the CV.');
+      if (backup !== undefined) {
+        throw new HttpError(503, 'DEPENDENCY_UNAVAILABLE', 'Private file storage could not remove the CV.');
+      }
     }
     try {
       await options.prisma.$transaction(async (transaction) => {
@@ -135,7 +152,9 @@ export function createFilesRouter(options: {
         await transaction.storedFile.delete({ where: { id: file.id } });
       });
     } catch (error) {
-      await options.objectStore.save(file.objectPath, backup, file.mediaType).catch(() => undefined);
+      if (backup !== undefined) {
+        await options.objectStore.save(file.objectPath, backup, file.mediaType).catch(() => undefined);
+      }
       throw error;
     }
     response.status(204).end();

@@ -1,10 +1,13 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/authenticated_image.dart';
+import '../applications/application_pdf_viewer.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'profile_providers.dart';
@@ -321,6 +324,7 @@ class _CandidateProfileScreenState
                   name: _fullName.text,
                   email: _email.text,
                   isComplete: _profile?['isComplete'] == true,
+                  avatarFileId: _profile?['avatarFileId'] as String?,
                   uploadingAvatar: _uploadingAvatar,
                   onEditAvatar: _pickAvatar,
                 ),
@@ -503,12 +507,32 @@ class _CandidateProfileScreenState
                             tooltip: 'Xóa CV',
                           ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: _uploadingCv ? null : _pickCv,
-                    icon: const Icon(Icons.upload_file_outlined),
-                    label: Text(
-                      _uploadingCv ? 'Đang tải CV…' : 'Tải lên hoặc thay CV',
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      if ((_profile?['primaryCv'] as Map?)?['id']
+                          case final String cvId)
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  _CandidateCvPreviewScreen(fileId: cvId),
+                            ),
+                          ),
+                          icon: const Icon(Icons.visibility_outlined),
+                          label: const Text('Xem CV'),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: _uploadingCv ? null : _pickCv,
+                        icon: const Icon(Icons.upload_file_outlined),
+                        label: Text(
+                          _uploadingCv
+                              ? 'Đang tải CV…'
+                              : 'Tải lên hoặc thay CV',
+                        ),
+                      ),
+                    ],
                   ),
                 ]),
                 const SizedBox(height: 12),
@@ -633,11 +657,13 @@ class _ProfileOverviewCard extends StatelessWidget {
     required this.isComplete,
     required this.uploadingAvatar,
     required this.onEditAvatar,
+    this.avatarFileId,
   });
 
   final String name;
   final String email;
   final bool isComplete;
+  final String? avatarFileId;
   final bool uploadingAvatar;
   final VoidCallback onEditAvatar;
 
@@ -660,12 +686,25 @@ class _ProfileOverviewCard extends StatelessWidget {
             CircleAvatar(
               radius: 29,
               backgroundColor: Colors.white,
-              child: Text(
-                _initials(name),
-                style: const TextStyle(
-                  color: InternGoTheme.primaryDeep,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+              child: ClipOval(
+                child: SizedBox(
+                  width: 58,
+                  height: 58,
+                  child: AuthenticatedImage(
+                    fileId: avatarFileId,
+                    width: 58,
+                    height: 58,
+                    fallbackBuilder: (_) => Center(
+                      child: Text(
+                        _initials(name),
+                        style: const TextStyle(
+                          color: InternGoTheme.primaryDeep,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -839,6 +878,76 @@ class _ProfileError extends StatelessWidget {
           OutlinedButton(onPressed: onRetry, child: const Text('Thử lại')),
         ],
       ),
+    ),
+  );
+}
+
+class _CandidateCvPreviewScreen extends ConsumerStatefulWidget {
+  const _CandidateCvPreviewScreen({required this.fileId});
+
+  final String fileId;
+
+  @override
+  ConsumerState<_CandidateCvPreviewScreen> createState() =>
+      _CandidateCvPreviewScreenState();
+}
+
+class _CandidateCvPreviewScreenState
+    extends ConsumerState<_CandidateCvPreviewScreen> {
+  late Future<Uint8List> _pdfBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _pdfBytes = _load();
+  }
+
+  Future<Uint8List> _load() async {
+    final token = await ref.read(firebaseIdTokenProvider.future);
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return ref
+        .read(apiClientProvider)
+        .getBytes('v1/files/${widget.fileId}', idToken: token);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Xem CV PDF')),
+    body: FutureBuilder<Uint8List>(
+      future: _pdfBytes,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError || snapshot.data == null) {
+          final error = snapshot.error;
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    error is ApiFailure
+                        ? error.message
+                        : 'Chưa tải được CV PDF.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _pdfBytes = _load()),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Thử lại'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+        return SnapshotPdfViewer(pdfBytes: snapshot.data!);
+      },
     ),
   );
 }

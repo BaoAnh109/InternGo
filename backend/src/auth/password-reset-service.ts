@@ -69,6 +69,23 @@ export function createPasswordResetService(dependencies: PasswordResetDependenci
     async request(input: { email: unknown; ipAddress: string }): Promise<{ accepted: true }> {
       const { email: rawEmail } = RequestBody.parse({ email: input.email });
       const email = rawEmail.toLowerCase();
+
+      let eligibleUser = false;
+      try {
+        const user = await dependencies.users.findByEmail(email);
+        if (user) {
+          const firebaseUser = await dependencies.firebase.findUserByEmail(email);
+          eligibleUser = firebaseUser?.uid === user.firebaseUid;
+        }
+      } catch {
+        dependencies.logger?.warn({ code: 'OTP_EMAIL_DELIVERY_FAILED' }, 'Password reset user lookup failed');
+        return { accepted: true };
+      }
+
+      if (!eligibleUser) {
+        return { accepted: true };
+      }
+
       const issuedAt = now();
       const id = randomUUID();
       const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
@@ -85,13 +102,7 @@ export function createPasswordResetService(dependencies: PasswordResetDependenci
       });
 
       try {
-        const user = await dependencies.users.findByEmail(email);
-        if (user) {
-          const firebaseUser = await dependencies.firebase.findUserByEmail(email);
-          if (firebaseUser?.uid === user.firebaseUid) {
-            await dependencies.mailer.sendPasswordReset(email, code);
-          }
-        }
+        await dependencies.mailer.sendPasswordReset(email, code);
       } catch {
         await dependencies.store.invalidate(id, now()).catch(() => undefined);
         dependencies.logger?.warn({ code: 'OTP_EMAIL_DELIVERY_FAILED' }, 'Password reset email delivery failed');

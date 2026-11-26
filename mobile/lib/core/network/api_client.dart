@@ -192,11 +192,13 @@ class ApiClient {
   Future<List<Map<String, dynamic>>> getItems(
     String path, {
     required String idToken,
+    Map<String, Object?>? queryParameters,
   }) async {
     _requireConfigured();
     try {
       final response = await _dio.get<dynamic>(
         path,
+        queryParameters: queryParameters,
         options: _options(idToken),
       );
       return _items(response.data, statusCode: response.statusCode ?? 200);

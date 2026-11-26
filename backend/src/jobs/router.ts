@@ -412,7 +412,19 @@ export function createJobsRouter(options: {
       include: JobInclude,
     });
     if (!publicJob) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Job was not found.');
-    response.json({ success: true, data: mapJob(publicJob), requestId: requestId(response) });
+    let isSaved: boolean | undefined;
+    if (request.authenticatedUser!.role === 'CANDIDATE' && typeof options.prisma.savedJob?.findUnique === 'function') {
+      const saved = await options.prisma.savedJob.findUnique({
+        where: { candidateUserId_jobId: { candidateUserId: userId, jobId } },
+        select: { jobId: true },
+      });
+      isSaved = Boolean(saved);
+    }
+    response.json({
+      success: true,
+      data: isSaved === undefined ? mapJob(publicJob) : { ...mapJob(publicJob), isSaved },
+      requestId: requestId(response),
+    });
   });
 
   router.patch('/v1/jobs/:jobId', identity, account, recruiter, async (request, response) => {

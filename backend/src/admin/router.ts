@@ -446,6 +446,27 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
           },
         });
       }
+      if (report.candidateUserId && typeof transaction.notification?.create === 'function' && typeof transaction.outboxEvent?.create === 'function') {
+        await transaction.notification.create({
+          data: {
+            userId: report.candidateUserId,
+            category: 'REPORT',
+            eventKey: 'REPORT_RESOLVED',
+            title: 'Báo cáo tin tuyển dụng đã được xử lý',
+            body: input.publishedReason,
+            resourceType: 'JOB_REPORT',
+            resourceId: reportId,
+          },
+        });
+        await transaction.outboxEvent.create({
+          data: {
+            eventType: 'REPORT_RESOLVED',
+            aggregateType: 'JOB_REPORT',
+            aggregateId: reportId,
+            payload: { reportId, recipientUserId: report.candidateUserId, category: 'REPORT', eventKey: 'REPORT_RESOLVED' },
+          },
+        });
+      }
       return recruiterToRevoke;
     });
     if (lockedRecruiter) {
@@ -466,7 +487,7 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
     const actor = adminActor(request);
     await options.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`SELECT id FROM job_reports WHERE id = ${reportId}::uuid FOR UPDATE`;
-      const report = await transaction.jobReport.findUnique({ where: { id: reportId }, select: { id: true, status: true } });
+      const report = await transaction.jobReport.findUnique({ where: { id: reportId }, select: { id: true, status: true, candidateUserId: true } });
       if (!report) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Report was not found.');
       if (report.status !== 'REVIEWING') throw new HttpError(409, 'RESOURCE_CONFLICT', 'Only a Report in review can be dismissed.');
       const currentTime = now();
@@ -481,6 +502,27 @@ export function createAdminRouter(options: AdminRouterOptions): Router {
       await transaction.auditLog.create({
         data: { actorUserId: actor.id, action: 'JOB_REPORT_DISMISSED', resourceType: 'JOB_REPORT', resourceId: reportId, reason: input.reason, requestId: requestId(response) },
       });
+      if (report.candidateUserId && typeof transaction.notification?.create === 'function' && typeof transaction.outboxEvent?.create === 'function') {
+        await transaction.notification.create({
+          data: {
+            userId: report.candidateUserId,
+            category: 'REPORT',
+            eventKey: 'REPORT_DISMISSED',
+            title: 'Báo cáo tin tuyển dụng đã được xem xét',
+            body: input.reason,
+            resourceType: 'JOB_REPORT',
+            resourceId: reportId,
+          },
+        });
+        await transaction.outboxEvent.create({
+          data: {
+            eventType: 'REPORT_DISMISSED',
+            aggregateType: 'JOB_REPORT',
+            aggregateId: reportId,
+            payload: { reportId, recipientUserId: report.candidateUserId, category: 'REPORT', eventKey: 'REPORT_DISMISSED' },
+          },
+        });
+      }
     });
     response.json({ success: true, data: { reportId, status: 'DISMISSED' }, requestId: requestId(response) });
   });

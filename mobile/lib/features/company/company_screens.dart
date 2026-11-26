@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../core/network/api_client.dart';
+import '../../core/widgets/authenticated_image.dart';
 import '../auth/auth_models.dart';
 import '../auth/auth_providers.dart';
 import 'company_providers.dart';
@@ -410,26 +411,27 @@ class _CompanyManagementScreenState
                   ),
                   if (_selectedCompanyId != null) ...[
                     const SizedBox(height: 12),
-                    CompanyImageControls(
-                      hasLogo:
-                          _companies
-                              .where(
-                                (company) =>
-                                    company['id'] == _selectedCompanyId,
-                              )
-                              .firstOrNull?['logoFileId'] !=
-                          null,
-                      hasCover:
-                          _companies
-                              .where(
-                                (company) =>
-                                    company['id'] == _selectedCompanyId,
-                              )
-                              .firstOrNull?['coverFileId'] !=
-                          null,
-                      enabled: !_saving,
-                      uploadingPurpose: _uploadingImagePurpose,
-                      onUpload: _uploadCompanyImage,
+                    Builder(
+                      builder: (context) {
+                        final selectedCompany = _companies
+                            .where(
+                              (company) => company['id'] == _selectedCompanyId,
+                            )
+                            .firstOrNull;
+                        final logoFileId =
+                            selectedCompany?['logoFileId'] as String?;
+                        final coverFileId =
+                            selectedCompany?['coverFileId'] as String?;
+                        return CompanyImageControls(
+                          hasLogo: logoFileId != null,
+                          hasCover: coverFileId != null,
+                          logoFileId: logoFileId,
+                          coverFileId: coverFileId,
+                          enabled: !_saving,
+                          uploadingPurpose: _uploadingImagePurpose,
+                          onUpload: _uploadCompanyImage,
+                        );
+                      },
                     ),
                   ],
                   if (_selectedCompanyId != null) ...[
@@ -464,12 +466,16 @@ class CompanyImageControls extends StatelessWidget {
     required this.hasCover,
     required this.enabled,
     required this.onUpload,
+    this.logoFileId,
+    this.coverFileId,
     this.uploadingPurpose,
     super.key,
   });
 
   final bool hasLogo;
   final bool hasCover;
+  final String? logoFileId;
+  final String? coverFileId;
   final bool enabled;
   final String? uploadingPurpose;
   final ValueChanged<String> onUpload;
@@ -488,6 +494,8 @@ class CompanyImageControls extends StatelessWidget {
             purpose: 'COMPANY_LOGO',
             label: 'logo',
             hasFile: hasLogo,
+            fileId: logoFileId,
+            previewWidth: 44,
           ),
           const SizedBox(height: 8),
           _control(
@@ -495,6 +503,8 @@ class CompanyImageControls extends StatelessWidget {
             purpose: 'COMPANY_COVER',
             label: 'ảnh bìa',
             hasFile: hasCover,
+            fileId: coverFileId,
+            previewWidth: 72,
           ),
           const SizedBox(height: 4),
           Text(
@@ -511,12 +521,37 @@ class CompanyImageControls extends StatelessWidget {
     required String purpose,
     required String label,
     required bool hasFile,
+    required String? fileId,
+    required double previewWidth,
   }) {
     final isBusy = uploadingPurpose == purpose;
     final isDisabled = !enabled || uploadingPurpose != null;
     final title = label == 'ảnh bìa' ? 'ảnh bìa' : label;
     return Row(
       children: [
+        if (hasFile) ...[
+          Container(
+            width: previewWidth,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: AuthenticatedImage(
+              fileId: fileId,
+              width: previewWidth,
+              height: 44,
+              borderRadius: BorderRadius.circular(8),
+              fallbackBuilder: (_) => Icon(
+                purpose == 'COMPANY_LOGO'
+                    ? Icons.business_outlined
+                    : Icons.panorama_outlined,
+                size: 20,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+        ],
         Expanded(child: Text(hasFile ? 'Đã có $title' : 'Chưa có $title')),
         OutlinedButton.icon(
           onPressed: isDisabled ? null : () => onUpload(purpose),
