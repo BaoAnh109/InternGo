@@ -11,7 +11,7 @@ describe('runtime configuration', () => {
       source: 'development-default',
     });
     expect(config.trustProxyHops).toBe(0);
-    expect(config.schedulerIntervalMs).toBe(10_000);
+    expect(config.schedulerIntervalMs).toBe(30_000);
     expect(config.schedulerBatchSize).toBe(100);
     expect(config.jobEditableStatuses).toEqual(['DRAFT']);
     expect(config.recommendationLocationMatchMode).toBe('CONTAINS_INSENSITIVE');

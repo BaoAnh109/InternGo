@@ -15,7 +15,7 @@ FROM build AS production-deps
 RUN npm prune --omit=dev
 
 FROM node:24.20.0-bookworm-slim AS runtime
-ENV NODE_ENV=production PORT=10000
+ENV NODE_ENV=production PORT=10000 NODE_OPTIONS="--max-old-space-size=144"
 WORKDIR /app/backend
 COPY --from=production-deps --chown=node:node /app/backend/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/backend/dist ./dist
