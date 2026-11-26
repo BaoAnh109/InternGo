@@ -6,7 +6,7 @@ import { createPrismaClient } from './db/prisma.js';
 import { createLogger } from './shared/logger.js';
 import { createAuthRouter } from './auth/router.js';
 import { createFirebaseAdminServices } from './auth/firebase-admin.js';
-import { createConfiguredPasswordResetService } from './auth/create-password-reset.js';
+import { createConfiguredOtpService, createConfiguredPasswordResetService } from './auth/create-password-reset.js';
 import { Router } from 'express';
 import { createCatalogsRouter } from './catalogs/router.js';
 import { createProfileRouter } from './profile/router.js';
@@ -43,6 +43,7 @@ async function main(): Promise<void> {
     identityVerifier: firebase,
     adminAccountProvisioner: firebase,
     passwordResetService: createConfiguredPasswordResetService({ config, prisma, firebase, logger }),
+    otpService: createConfiguredOtpService({ config, prisma, firebase, logger }),
   }));
   apiRouter.use(createCatalogsRouter({
     prisma,

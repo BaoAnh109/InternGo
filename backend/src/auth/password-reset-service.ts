@@ -1,6 +1,7 @@
 import { createHmac, randomInt, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { HttpError } from '../shared/http-error.js';
+import type { OtpPurpose } from './brevo-mailer.js';
 
 const RequestBody = z.object({ email: z.string().trim().email().max(320) }).strict();
 const CompleteBody = z.object({
@@ -12,6 +13,7 @@ const CompleteBody = z.object({
 export interface OtpChallengeIssue {
   id: string;
   email: string;
+  purpose?: OtpPurpose;
   codeHash: string;
   ipHash: string;
   issuedAt: Date;
@@ -26,6 +28,7 @@ export interface OtpChallengeStore {
   invalidate(id: string, at: Date): Promise<void>;
   complete(input: {
     email: string;
+    purpose?: OtpPurpose;
     code: string;
     secret: string;
     now: Date;

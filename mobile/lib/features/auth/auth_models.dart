@@ -41,6 +41,7 @@ class AccountSession {
     required this.role,
     required this.status,
     required this.permissions,
+    this.emailVerified = false,
   });
 
   final String id;
@@ -49,6 +50,7 @@ class AccountSession {
   final UserRole role;
   final AccountStatus status;
   final Set<String> permissions;
+  final bool emailVerified;
 
   String get homePath => role.homePath;
 
@@ -73,6 +75,7 @@ class AccountSession {
       role: UserRole.parse(json['role']),
       status: AccountStatus.parse(json['status']),
       permissions: permissions.whereType<String>().toSet(),
+      emailVerified: json['emailVerified'] == true,
     );
   }
 }

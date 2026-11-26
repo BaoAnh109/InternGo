@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -406,15 +408,57 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
   final _passwordController = TextEditingController();
   bool _codeSent = false;
   bool _isSubmitting = false;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
   String? _message;
   String? _error;
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _emailController.dispose();
     _codeController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 60);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  Future<void> _resendCode() async {
+    final auth = ref.read(authGatewayProvider);
+    if (auth == null || _isSubmitting || _resendSeconds > 0) return;
+    setState(() {
+      _isSubmitting = true;
+      _error = null;
+      _message = null;
+    });
+    try {
+      await auth.requestPasswordReset(_emailController.text);
+      _startResendCooldown();
+      setState(() {
+        _message =
+            'Đã gửi lại yêu cầu mã xác minh. Vui lòng kiểm tra hộp thư của bạn.';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -432,6 +476,7 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
     try {
       if (!_codeSent) {
         await auth.requestPasswordReset(_emailController.text);
+        _startResendCooldown();
         setState(() {
           _codeSent = true;
           _message =
@@ -517,6 +562,42 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
                   ? const ButtonLoadingDots()
                   : Text(_codeSent ? 'Đổi mật khẩu' : 'Gửi mã xác minh'),
             ),
+            if (_codeSent) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  TextButton(
+                    onPressed: (_isSubmitting || _resendSeconds > 0)
+                        ? null
+                        : _resendCode,
+                    child: Text(
+                      _resendSeconds > 0
+                          ? 'Gửi lại sau ${_resendSeconds}s'
+                          : 'Gửi lại mã',
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _isSubmitting
+                        ? null
+                        : () {
+                            _resendTimer?.cancel();
+                            setState(() {
+                              _codeSent = false;
+                              _resendSeconds = 0;
+                              _codeController.clear();
+                              _passwordController.clear();
+                              _message = null;
+                              _error = null;
+                            });
+                          },
+                    child: const Text('Đổi email khác'),
+                  ),
+                ],
+              ),
+            ],
             TextButton(
               onPressed: () => context.go(
                 authRouteWithReturn('/login', widget.redirectLocation),
@@ -789,6 +870,12 @@ class RoleHomeScreen extends ConsumerWidget {
               subtitle: subtitle,
               role: role,
             ),
+            if (account != null && !account.emailVerified) ...[
+              const SizedBox(height: 12),
+              _EmailVerificationBanner(
+                onVerify: () => context.push('/verify-email'),
+              ),
+            ],
             const SizedBox(height: 16),
             _RoleAnalyticsSection(role: role),
             const SizedBox(height: 20),
@@ -826,6 +913,12 @@ class RoleHomeScreen extends ConsumerWidget {
             Text('Cài đặt', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 10),
             const ThemeModeSelectorCard(),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => showChangePasswordOtpSheet(context, ref),
+              icon: const Icon(Icons.lock_reset_outlined),
+              label: const Text('Đổi mật khẩu (OTP)'),
+            ),
           ],
         ),
       ),
@@ -1305,4 +1398,398 @@ String? _emailValidator(String? value) {
 
 String _messageFor(Object error) => error is AuthFailure
     ? error.message
+    : error is ApiFailure
+    ? error.message
     : 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.';
+
+class _EmailVerificationBanner extends StatelessWidget {
+  const _EmailVerificationBanner({required this.onVerify});
+
+  final VoidCallback onVerify;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.warningSurface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.mark_email_unread_outlined, color: colors.warning),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Email chưa được xác thực',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                Text(
+                  'Xác thực email qua mã OTP để bảo vệ tài khoản.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonal(
+            onPressed: onVerify,
+            child: const Text('Xác thực'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class EmailVerificationScreen extends ConsumerStatefulWidget {
+  const EmailVerificationScreen({super.key});
+
+  @override
+  ConsumerState<EmailVerificationScreen> createState() =>
+      _EmailVerificationScreenState();
+}
+
+class _EmailVerificationScreenState
+    extends ConsumerState<EmailVerificationScreen> {
+  final _codeController = TextEditingController();
+  bool _codeSent = false;
+  bool _submitting = false;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
+  String? _message;
+  String? _error;
+
+  @override
+  void dispose() {
+    _resendTimer?.cancel();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  void _startCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 60);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  Future<String> _idToken() async {
+    final user = await ref.read(firebaseUserProvider.future);
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return token;
+  }
+
+  Future<void> _sendCode() async {
+    if (_submitting || _resendSeconds > 0) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+      _message = null;
+    });
+    try {
+      final token = await _idToken();
+      await ref.read(apiClientProvider).requestEmailVerification(idToken: token);
+      _startCooldown();
+      if (!mounted) return;
+      setState(() {
+        _codeSent = true;
+        _message = 'Mã OTP 6 chữ số đã được gửi tới email của bạn.';
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _verifyCode() async {
+    final code = _codeController.text.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _error = 'Nhập mã OTP gồm 6 chữ số.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final token = await _idToken();
+      await ref
+          .read(apiClientProvider)
+          .verifyEmailOtp(idToken: token, code: code);
+      ref.invalidate(authSessionProvider);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Xác thực email thành công.')),
+      );
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else {
+        context.go('/');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final account = ref.watch(authSessionProvider).value;
+    return AuthScaffold(
+      title: 'Xác thực Email',
+      subtitle:
+          'Nhận mã OTP 6 chữ số qua email ${account?.email ?? ''} (hiệu lực 5 phút).',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_codeSent) ...[
+            TextField(
+              controller: _codeController,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'Mã OTP 6 chữ số',
+                prefixIcon: Icon(Icons.pin_outlined),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_message != null) ...[
+            Text(_message!, style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 8),
+          ],
+          if (_error != null) ...[
+            AuthInlineError(message: _error!),
+            const SizedBox(height: 8),
+          ],
+          FilledButton(
+            onPressed: _submitting
+                ? null
+                : (_codeSent ? _verifyCode : _sendCode),
+            child: _submitting
+                ? const ButtonLoadingDots()
+                : Text(_codeSent ? 'Xác nhận mã OTP' : 'Gửi mã xác thực'),
+          ),
+          if (_codeSent) ...[
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: (_submitting || _resendSeconds > 0) ? null : _sendCode,
+              child: Text(
+                _resendSeconds > 0
+                    ? 'Gửi lại sau ${_resendSeconds}s'
+                    : 'Gửi lại mã',
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> showChangePasswordOtpSheet(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => _ChangePasswordOtpSheet(ref: ref),
+  );
+}
+
+class _ChangePasswordOtpSheet extends StatefulWidget {
+  const _ChangePasswordOtpSheet({required this.ref});
+
+  final WidgetRef ref;
+
+  @override
+  State<_ChangePasswordOtpSheet> createState() =>
+      _ChangePasswordOtpSheetState();
+}
+
+class _ChangePasswordOtpSheetState extends State<_ChangePasswordOtpSheet> {
+  final _codeController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _codeSent = false;
+  bool _submitting = false;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
+  String? _error;
+
+  @override
+  void dispose() {
+    _resendTimer?.cancel();
+    _codeController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _startCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 60);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_resendSeconds <= 1) {
+        timer.cancel();
+        setState(() => _resendSeconds = 0);
+      } else {
+        setState(() => _resendSeconds--);
+      }
+    });
+  }
+
+  Future<String> _idToken() async {
+    final user = await widget.ref.read(firebaseUserProvider.future);
+    final token = await user?.getIdToken();
+    if (token == null || token.isEmpty) {
+      throw const ApiFailure(code: 'AUTHENTICATION_REQUIRED', statusCode: 401);
+    }
+    return token;
+  }
+
+  Future<void> _sendOtp() async {
+    if (_submitting || _resendSeconds > 0) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final token = await _idToken();
+      await widget.ref
+          .read(apiClientProvider)
+          .requestSensitiveOtp(idToken: token);
+      _startCooldown();
+      if (!mounted) return;
+      setState(() => _codeSent = true);
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _submitChange() async {
+    final code = _codeController.text.trim();
+    final newPassword = _passwordController.text;
+    if (!RegExp(r'^\d{6}$').hasMatch(code)) {
+      setState(() => _error = 'Nhập mã OTP gồm 6 chữ số.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setState(() => _error = 'Mật khẩu mới cần ít nhất 8 ký tự.');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final token = await _idToken();
+      await widget.ref
+          .read(apiClientProvider)
+          .changePasswordWithOtp(
+            idToken: token,
+            code: code,
+            newPassword: newPassword,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã đổi mật khẩu thành công.')),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = _messageFor(error));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        16,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Đổi mật khẩu qua OTP',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'Gửi mã OTP bảo mật tới email của bạn để xác nhận đổi mật khẩu.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          if (_codeSent) ...[
+            TextField(
+              controller: _codeController,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: const InputDecoration(labelText: 'Mã OTP 6 chữ số'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Mật khẩu mới'),
+            ),
+            const SizedBox(height: 8),
+          ],
+          if (_error != null) ...[
+            AuthInlineError(message: _error!),
+            const SizedBox(height: 8),
+          ],
+          FilledButton(
+            onPressed: _submitting
+                ? null
+                : (_codeSent ? _submitChange : _sendOtp),
+            child: _submitting
+                ? const ButtonLoadingDots()
+                : Text(_codeSent ? 'Xác nhận đổi mật khẩu' : 'Gửi mã OTP'),
+          ),
+          if (_codeSent)
+            TextButton(
+              onPressed: (_submitting || _resendSeconds > 0) ? null : _sendOtp,
+              child: Text(
+                _resendSeconds > 0
+                    ? 'Gửi lại sau ${_resendSeconds}s'
+                    : 'Gửi lại mã',
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}
