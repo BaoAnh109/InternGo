@@ -75,6 +75,7 @@ export async function runScheduledPass(
         proposedEnd: true,
         application: {
           select: {
+            status: true,
             candidateUserId: true,
             job: {
               select: {
@@ -106,6 +107,39 @@ export async function runScheduledPass(
         data: { status: InterviewStatus.CANCELLED, updatedAt: occurredAt },
       });
       if (changed.count !== 1) continue;
+
+      if (interview.application.status === 'INTERVIEW') {
+        const remainingActive = await transaction.interview.count({
+          where: {
+            applicationId: interview.applicationId,
+            id: { not: interview.id },
+            status: {
+              in: [
+                InterviewStatus.PENDING_CONFIRMATION,
+                InterviewStatus.CONFIRMED,
+                InterviewStatus.RESCHEDULE_REQUESTED,
+              ],
+            },
+          },
+        });
+        if (remainingActive === 0) {
+          const applicationChanged = await transaction.application.updateMany({
+            where: { id: interview.applicationId, status: 'INTERVIEW' },
+            data: { status: 'REVIEWING' },
+          });
+          if (applicationChanged.count === 1) {
+            await transaction.applicationStatusHistory.create({
+              data: {
+                applicationId: interview.applicationId,
+                fromStatus: 'INTERVIEW',
+                toStatus: 'REVIEWING',
+                actorType: RecordActorType.SYSTEM,
+                occurredAt,
+              },
+            });
+          }
+        }
+      }
 
       await transaction.interviewHistory.create({
         data: {

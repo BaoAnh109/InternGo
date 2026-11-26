@@ -284,6 +284,33 @@ describe('Interview API', () => {
     }));
   });
 
+  it('returns the Application to REVIEWING when the Recruiter records a NOT_HELD Interview', async () => {
+    const applicationRow = application({ status: 'INTERVIEW' });
+    const confirmed = interview({ status: 'CONFIRMED', application: applicationRow });
+    const { prisma, transaction } = makePrisma('RECRUITER', applicationRow, confirmed);
+
+    const response = await request(appFor(prisma, startsAt))
+      .post(`/api/v1/interviews/${interviewId}/attendance`)
+      .set('Authorization', 'Bearer valid-token')
+      .send({ outcome: 'NOT_HELD', reasonCode: 'CANDIDATE_UNAVAILABLE' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.status).toBe('NOT_HELD');
+    expect(transaction.application.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: applicationId, status: 'INTERVIEW' },
+      data: { status: 'REVIEWING' },
+    }));
+    expect(transaction.applicationStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        applicationId,
+        fromStatus: 'INTERVIEW',
+        toStatus: 'REVIEWING',
+        actorType: 'USER',
+        actorUserId: recruiterId,
+      }),
+    }));
+  });
+
   it('requires an Interview to be COMPLETED before Evaluation submission', async () => {
     const applicationRow = application({ status: 'INTERVIEW' });
     const confirmed = interview({ status: 'CONFIRMED', application: applicationRow });
@@ -436,6 +463,36 @@ describe('Interview API', () => {
     expect(transaction.interviewHistory.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ fromStatus: 'CONFIRMED', toStatus: 'CANCELLED', reasonCode: 'PERSONAL_REASON' }),
     }));
+    expect(transaction.application.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: applicationId, status: 'INTERVIEW' },
+      data: { status: 'REVIEWING' },
+    }));
+    expect(transaction.applicationStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        applicationId,
+        fromStatus: 'INTERVIEW',
+        toStatus: 'REVIEWING',
+        actorType: 'USER',
+        actorUserId: candidateId,
+      }),
+    }));
+  });
+
+  it('keeps the Application in INTERVIEW on cancel when another active Interview exists', async () => {
+    const applicationRow = application({ status: 'INTERVIEW' });
+    const confirmed = interview({ status: 'CONFIRMED', application: applicationRow });
+    const { prisma, transaction } = makePrisma('CANDIDATE', applicationRow, confirmed);
+    transaction.interview.count.mockResolvedValueOnce(1);
+
+    const response = await request(appFor(prisma))
+      .post(`/api/v1/interviews/${interviewId}/cancel`)
+      .set('Authorization', 'Bearer valid-token')
+      .send({ reasonCode: 'PERSONAL_REASON' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.status).toBe('CANCELLED');
+    expect(transaction.application.updateMany).not.toHaveBeenCalled();
+    expect(transaction.applicationStatusHistory.create).not.toHaveBeenCalled();
   });
 
   it('accepts a Candidate proposal, replaces the reserved schedule, and requires fresh confirmation', async () => {
@@ -493,9 +550,14 @@ describe('Interview API', () => {
     expect(transaction.interview.updateMany).not.toHaveBeenCalled();
   });
 
-  it('lets the Recruiter proactively change a confirmed Interview before its old start', async () => {
+  it('lets the Recruiter proactively change a confirmed Interview before its old start without wiping modeKey or meetingLink', async () => {
     const applicationRow = application({ status: 'INTERVIEW' });
-    const confirmed = interview({ status: 'CONFIRMED', application: applicationRow });
+    const confirmed = interview({
+      status: 'CONFIRMED',
+      modeKey: 'ONLINE',
+      meetingLink: 'https://meet.example.test/room-1',
+      application: applicationRow,
+    });
     const { prisma, transaction } = makePrisma('RECRUITER', applicationRow, confirmed);
     const newStart = new Date('2026-10-11T09:00:00.000Z');
     const newEnd = new Date('2026-10-11T09:30:00.000Z');
@@ -512,6 +574,8 @@ describe('Interview API', () => {
     expect(response.status).toBe(200);
     expect(response.body.data.status).toBe('PENDING_CONFIRMATION');
     expect(response.body.data.scheduledStart).toBe(newStart.toISOString());
+    expect(response.body.data.modeKey).toBe('ONLINE');
+    expect(response.body.data.locationOrLink).toBe('https://meet.example.test/room-1');
     expect(transaction.interviewHistory.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         fromStatus: 'CONFIRMED',

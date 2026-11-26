@@ -284,6 +284,44 @@ function locationFields(locationOrLink: string | null | undefined): { location: 
   return { location: locationOrLink, meetingLink: null };
 }
 
+async function revertApplicationIfNoActiveInterview(
+  transaction: Prisma.TransactionClient,
+  input: {
+    applicationId: string;
+    excludeInterviewId: string;
+    applicationStatus: string;
+    actorUserId: string;
+    occurredAt: Date;
+  },
+): Promise<void> {
+  if (input.applicationStatus !== 'INTERVIEW') return;
+  const remainingActive = await transaction.interview.count({
+    where: {
+      applicationId: input.applicationId,
+      id: { not: input.excludeInterviewId },
+      status: { in: [...ActiveInterviewStatuses] },
+    },
+  });
+  if (remainingActive > 0) return;
+  const applicationChanged = await transaction.application.updateMany({
+    where: { id: input.applicationId, status: 'INTERVIEW' },
+    data: { status: 'REVIEWING' },
+  });
+  if (applicationChanged.count !== 1) {
+    throw new HttpError(409, 'APPLICATION_STATE_INVALID', 'The Application state changed. Retry the request.');
+  }
+  await transaction.applicationStatusHistory.create({
+    data: {
+      applicationId: input.applicationId,
+      fromStatus: 'INTERVIEW',
+      toStatus: 'REVIEWING',
+      actorType: 'USER',
+      actorUserId: input.actorUserId,
+      occurredAt: input.occurredAt,
+    },
+  });
+}
+
 async function loadInterview(transaction: Prisma.TransactionClient, interviewId: string): Promise<InterviewWithDetails> {
   const interview = await transaction.interview.findUnique({ where: { id: interviewId }, include: InterviewInclude });
   if (!interview) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The Interview was not found.');
@@ -675,21 +713,13 @@ export function createInterviewsRouter(options: {
       });
       if (changed.count !== 1) throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'The Interview state changed. Retry the request.');
 
-      if (input.outcome === 'COMPLETED') {
-        const applicationChanged = await transaction.application.updateMany({
-          where: { id: interview.applicationId, status: 'INTERVIEW' },
-          data: { status: 'REVIEWING' },
-        });
-        if (applicationChanged.count !== 1) throw new HttpError(409, 'APPLICATION_STATE_INVALID', 'The Application state changed. Retry the request.');
-        await transaction.applicationStatusHistory.create({
-          data: {
-            applicationId: interview.applicationId,
-            fromStatus: 'INTERVIEW',
-            toStatus: 'REVIEWING',
-            actorType: 'USER',
-            actorUserId: recruiterUserId,
-            occurredAt: now,
-          },
+      if (input.outcome === 'COMPLETED' || input.outcome === 'NOT_HELD') {
+        await revertApplicationIfNoActiveInterview(transaction, {
+          applicationId: interview.applicationId,
+          excludeInterviewId: interview.id,
+          applicationStatus: interview.application.status,
+          actorUserId: recruiterUserId,
+          occurredAt: now,
         });
       }
 
@@ -892,6 +922,14 @@ export function createInterviewsRouter(options: {
       });
       if (changed.count !== 1) throw new HttpError(409, 'INTERVIEW_STATE_INVALID', 'The Interview state changed. Retry the request.');
 
+      await revertApplicationIfNoActiveInterview(transaction, {
+        applicationId: interview.applicationId,
+        excludeInterviewId: interview.id,
+        applicationStatus: interview.application.status,
+        actorUserId: actor.id,
+        occurredAt: now,
+      });
+
       const recruiterUserIds = interviewRecruiterIds(interview);
       await recordInterviewTransition(transaction, interview, {
         fromStatus: interview.status,
@@ -1005,8 +1043,8 @@ export function createInterviewsRouter(options: {
           scheduledEnd: input.scheduledEnd,
           proposedStart: null,
           proposedEnd: null,
-          modeKey: input.modeKey ?? null,
-          ...locationFields(input.locationOrLink),
+          ...(input.modeKey !== undefined ? { modeKey: input.modeKey } : {}),
+          ...(input.locationOrLink !== undefined ? locationFields(input.locationOrLink) : {}),
           updatedAt: now,
         },
       });

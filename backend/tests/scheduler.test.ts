@@ -26,6 +26,7 @@ function schedulerClient(locked = true) {
           proposedStart: null,
           proposedEnd: null,
           application: {
+            status: 'INTERVIEW',
             candidateUserId: 'candidate-1',
             job: { company: { recruiters: [{ recruiterUserId: 'recruiter-1' }] } },
           },
@@ -40,13 +41,19 @@ function schedulerClient(locked = true) {
           proposedStart: new Date('2026-10-08T11:30:00.000Z'),
           proposedEnd: new Date('2026-10-08T12:00:00.000Z'),
           application: {
+            status: 'INTERVIEW',
             candidateUserId: 'candidate-2',
             job: { company: { recruiters: [{ recruiterUserId: 'recruiter-2' }] } },
           },
         },
       ]),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      count: vi.fn().mockResolvedValue(0),
     },
+    application: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    applicationStatusHistory: { create: vi.fn().mockResolvedValue({}) },
     interviewHistory: { create: vi.fn().mockResolvedValue({}) },
     notification: { create: vi.fn().mockResolvedValue({}) },
     outboxEvent: { create: vi.fn().mockResolvedValue({}) },
@@ -93,6 +100,28 @@ describe('scheduled baseline transitions', () => {
       }),
     }));
     expect(transaction.outboxEvent.create).toHaveBeenCalledTimes(2);
+    expect(transaction.application.updateMany).toHaveBeenCalledTimes(2);
+    expect(transaction.applicationStatusHistory.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        applicationId: 'application-1',
+        fromStatus: 'INTERVIEW',
+        toStatus: 'REVIEWING',
+        actorType: 'SYSTEM',
+        occurredAt,
+      }),
+    }));
+  });
+
+  it('keeps application in INTERVIEW when another active interview remains', async () => {
+    const { client, transaction } = schedulerClient();
+    transaction.interview.count.mockResolvedValue(1);
+    const occurredAt = new Date('2026-10-07T12:00:00.000Z');
+
+    const result = await runScheduledPass(client, occurredAt, 25);
+
+    expect(result).toEqual({ acquired: true, jobsExpired: 2, interviewsCancelled: 2 });
+    expect(transaction.application.updateMany).not.toHaveBeenCalled();
+    expect(transaction.applicationStatusHistory.create).not.toHaveBeenCalled();
   });
 
   it('does not append history when an optimistic state update lost a race', async () => {

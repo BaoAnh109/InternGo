@@ -348,11 +348,15 @@ class _RecruiterJobEditorScreenState
   }
 
   Future<void> _chooseDeadline() async {
+    final now = DateTime.now();
+    final firstDate = (_deadline != null && _deadline!.isBefore(now))
+        ? _deadline!
+        : now;
     final chosen = await showDatePicker(
       context: context,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 730)),
-      initialDate: _deadline ?? DateTime.now().add(const Duration(days: 30)),
+      firstDate: firstDate,
+      lastDate: now.add(const Duration(days: 730)),
+      initialDate: _deadline ?? now.add(const Duration(days: 30)),
     );
     if (chosen != null) {
       setState(
@@ -449,7 +453,12 @@ class _RecruiterJobEditorScreenState
 
   @override
   Widget build(BuildContext context) {
-    final canPublish = _job == null || _job!.status == 'DRAFT';
+    final isReadOnly =
+        _job != null &&
+        (_job!.moderationStatus == 'HIDDEN' ||
+            _job!.status == 'CLOSED' ||
+            _job!.status == 'EXPIRED');
+    final canPublish = !isReadOnly && (_job == null || _job!.status == 'DRAFT');
     return Scaffold(
       appBar: AppBar(
         title: Text(_job == null ? 'Tạo bản nháp' : 'Chỉnh sửa tin'),
@@ -470,8 +479,39 @@ class _RecruiterJobEditorScreenState
                             : 'Trạng thái kiểm duyệt bình thường',
                       ),
                     ),
+                  if (isReadOnly)
+                    Card(
+                      color: Theme.of(context).colorScheme.errorContainer,
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.lock_outline,
+                          color: Theme.of(context).colorScheme.onErrorContainer,
+                        ),
+                        title: Text(
+                          'Chỉ xem — không thể chỉnh sửa',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onErrorContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          _job!.moderationStatus == 'HIDDEN'
+                              ? 'Tin tuyển dụng đang bị ẩn nên không thể chỉnh sửa hoặc lưu.'
+                              : 'Tin tuyển dụng đang ở trạng thái ${_job!.statusLabel.toLowerCase()}, không thể chỉnh sửa.',
+                          style: TextStyle(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ),
                   TextFormField(
                     controller: _title,
+                    enabled: !isReadOnly,
                     decoration: const InputDecoration(labelText: 'Tiêu đề'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Nhập tiêu đề trước khi đăng.'
@@ -481,23 +521,30 @@ class _RecruiterJobEditorScreenState
                     'jobTypes',
                     _jobType,
                     'Loại công việc',
-                    (value) => setState(() => _jobType = value),
+                    isReadOnly
+                        ? null
+                        : (value) => setState(() => _jobType = value),
                   ),
                   _catalogDropdown(
                     'workModes',
                     _workMode,
                     'Hình thức làm việc',
-                    (value) => setState(() => _workMode = value),
+                    isReadOnly
+                        ? null
+                        : (value) => setState(() => _workMode = value),
                   ),
                   _catalogDropdown(
                     'educationLevels',
                     _education,
                     'Trình độ học vấn (không bắt buộc)',
-                    (value) => setState(() => _education = value),
+                    isReadOnly
+                        ? null
+                        : (value) => setState(() => _education = value),
                     nullable: true,
                   ),
                   TextFormField(
                     controller: _location,
+                    enabled: !isReadOnly,
                     decoration: const InputDecoration(labelText: 'Địa điểm'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Địa điểm cần có trước khi đăng.'
@@ -510,10 +557,11 @@ class _RecruiterJobEditorScreenState
                       _deadline == null ? 'Chưa chọn ngày' : _date(_deadline!),
                     ),
                     trailing: const Icon(Icons.calendar_month_outlined),
-                    onTap: _chooseDeadline,
+                    onTap: isReadOnly ? null : _chooseDeadline,
                   ),
                   TextFormField(
                     controller: _description,
+                    enabled: !isReadOnly,
                     minLines: 4,
                     maxLines: 8,
                     decoration: const InputDecoration(
@@ -525,6 +573,7 @@ class _RecruiterJobEditorScreenState
                   ),
                   TextFormField(
                     controller: _requirements,
+                    enabled: !isReadOnly,
                     minLines: 3,
                     maxLines: 8,
                     decoration: const InputDecoration(labelText: 'Yêu cầu'),
@@ -534,6 +583,7 @@ class _RecruiterJobEditorScreenState
                   ),
                   TextFormField(
                     controller: _benefits,
+                    enabled: !isReadOnly,
                     minLines: 2,
                     maxLines: 5,
                     decoration: const InputDecoration(
@@ -554,11 +604,13 @@ class _RecruiterJobEditorScreenState
                           return FilterChip(
                             label: Text(skill['name'] as String? ?? id),
                             selected: _selectedSkills.contains(id),
-                            onSelected: (selected) => setState(
-                              () => selected
-                                  ? _selectedSkills.add(id)
-                                  : _selectedSkills.remove(id),
-                            ),
+                            onSelected: isReadOnly
+                                ? null
+                                : (selected) => setState(
+                                    () => selected
+                                        ? _selectedSkills.add(id)
+                                        : _selectedSkills.remove(id),
+                                  ),
                           );
                         })
                         .toList(growable: false),
@@ -577,7 +629,7 @@ class _RecruiterJobEditorScreenState
                     ),
                   const SizedBox(height: 20),
                   FilledButton.icon(
-                    onPressed: _saving ? null : _save,
+                    onPressed: (isReadOnly || _saving) ? null : _save,
                     icon: const Icon(Icons.save_outlined),
                     label: Text(_saving ? 'Đang lưu…' : 'Lưu bản nháp'),
                   ),
@@ -597,7 +649,7 @@ class _RecruiterJobEditorScreenState
     String key,
     String? value,
     String label,
-    ValueChanged<String?> onChanged, {
+    ValueChanged<String?>? onChanged, {
     bool nullable = false,
   }) {
     final options = (_catalogs[key] as List? ?? const [])

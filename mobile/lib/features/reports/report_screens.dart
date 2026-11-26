@@ -398,7 +398,7 @@ class _AdminReportDetailScreenState
     final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Đóng báo cáo'),
         content: TextField(
           controller: controller,
@@ -408,9 +408,13 @@ class _AdminReportDetailScreenState
           decoration: const InputDecoration(labelText: 'Lý do đóng'),
         ),
         actions: [
-          TextButton(onPressed: () => context.pop(), child: const Text('Hủy')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Hủy'),
+          ),
           FilledButton(
-            onPressed: () => context.pop(controller.text.trim()),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
             child: const Text('Xác nhận'),
           ),
         ],
@@ -429,7 +433,7 @@ class _AdminReportDetailScreenState
     final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Mở chứng cứ riêng tư'),
         content: TextField(
           controller: controller,
@@ -439,11 +443,14 @@ class _AdminReportDetailScreenState
           decoration: const InputDecoration(labelText: 'Lý do hỗ trợ'),
         ),
         actions: [
-          TextButton(onPressed: () => context.pop(), child: const Text('Hủy')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Hủy'),
+          ),
           FilledButton(
             onPressed: () {
               if (controller.text.trim().isNotEmpty) {
-                context.pop(controller.text.trim());
+                Navigator.of(dialogContext).pop(controller.text.trim());
               }
             },
             child: const Text('Mở chứng cứ'),
@@ -486,7 +493,7 @@ class _AdminReportDetailScreenState
     final controller = TextEditingController();
     final reason = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Đọc hội thoại theo hồ sơ vụ việc'),
         content: TextField(
           controller: controller,
@@ -496,11 +503,14 @@ class _AdminReportDetailScreenState
           decoration: const InputDecoration(labelText: 'Lý do hỗ trợ'),
         ),
         actions: [
-          TextButton(onPressed: () => context.pop(), child: const Text('Hủy')),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Hủy'),
+          ),
           FilledButton(
             onPressed: () {
               if (controller.text.trim().isNotEmpty) {
-                context.pop(controller.text.trim());
+                Navigator.of(dialogContext).pop(controller.text.trim());
               }
             },
             child: const Text('Đọc chỉ xem'),

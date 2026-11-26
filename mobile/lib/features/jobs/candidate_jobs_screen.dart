@@ -501,8 +501,10 @@ class _CandidateJobDetailScreenState
   }
 
   Future<JobCardModel> _load() async {
-    final user = await ref.read(firebaseUserProvider.future);
-    final token = await user?.getIdToken();
+    final account = ref.read(authSessionProvider).asData?.value;
+    final token = account == null
+        ? null
+        : await (await ref.read(firebaseUserProvider.future))?.getIdToken();
     return ref
         .read(jobsRepositoryProvider)
         .detail(

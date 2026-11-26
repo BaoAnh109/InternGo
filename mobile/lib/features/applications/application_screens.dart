@@ -343,15 +343,29 @@ class _ApplicationDetailScreenState
     try {
       final token = await _token();
       final repository = ref.read(applicationRepositoryProvider);
-      final application = widget.role == UserRole.recruiter
-          ? await repository.open(
-              token: token,
-              applicationId: widget.applicationId,
-            )
-          : await repository.detail(
-              token: token,
-              applicationId: widget.applicationId,
-            );
+      Map<String, dynamic> application;
+      if (widget.role == UserRole.recruiter) {
+        try {
+          application = await repository.open(
+            token: token,
+            applicationId: widget.applicationId,
+          );
+        } on ApiFailure catch (error) {
+          if (error.statusCode != 409 &&
+              error.code != 'APPLICATION_STATE_INVALID') {
+            rethrow;
+          }
+          application = await repository.detail(
+            token: token,
+            applicationId: widget.applicationId,
+          );
+        }
+      } else {
+        application = await repository.detail(
+          token: token,
+          applicationId: widget.applicationId,
+        );
+      }
       final results = await Future.wait<Object?>([
         repository.snapshot(token: token, applicationId: widget.applicationId),
         ref
@@ -480,14 +494,13 @@ class _ApplicationDetailScreenState
     final application = _application;
     final status = application?['status'] as String? ?? '';
     final profile = (_snapshot?['profile'] as Map?)?['profile'] as Map?;
+    final isRecruiter = widget.role == UserRole.recruiter;
     final canWithdraw =
         widget.role == UserRole.candidate &&
         (status == 'SUBMITTED' || status == 'REVIEWING');
-    final canProcess =
-        widget.role == UserRole.recruiter && status == 'REVIEWING';
+    final canProcess = isRecruiter && status == 'REVIEWING';
     final canSchedule =
-        widget.role == UserRole.recruiter &&
-        (status == 'REVIEWING' || status == 'INTERVIEW');
+        isRecruiter && (status == 'REVIEWING' || status == 'INTERVIEW');
     return Scaffold(
       appBar: AppBar(title: const Text('Đơn ứng tuyển')),
       body: _loading
@@ -564,11 +577,12 @@ class _ApplicationDetailScreenState
                     icon: const Icon(Icons.event_outlined),
                     label: const Text('Lên lịch phỏng vấn'),
                   ),
-                OutlinedButton.icon(
-                  onPressed: () => context.push('/recruiter/interviews'),
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: const Text('Quản lý phỏng vấn'),
-                ),
+                if (isRecruiter)
+                  OutlinedButton.icon(
+                    onPressed: () => context.push('/recruiter/interviews'),
+                    icon: const Icon(Icons.calendar_month_outlined),
+                    label: const Text('Quản lý phỏng vấn'),
+                  ),
                 if (canProcess) ...[
                   FilledButton.icon(
                     onPressed: () => _process('HIRED'),
