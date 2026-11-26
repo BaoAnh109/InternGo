@@ -588,14 +588,7 @@ class _ChatThreadScreenState extends ConsumerState<ChatThreadScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          const NotificationBellButton(),
-          IconButton(
-            tooltip: 'Tải lại tin nhắn',
-            onPressed: _load,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
+        actions: const [NotificationBellButton()],
       ),
       body: Column(
         children: [

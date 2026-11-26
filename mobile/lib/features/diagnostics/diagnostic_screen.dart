@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme.dart';
-import '../../app/theme_provider.dart';
 import '../../core/config/build_environment.dart';
 import '../../core/network/api_health_client.dart';
 import '../../core/widgets/app_motion.dart';
@@ -39,10 +38,7 @@ class DevelopmentDiagnosticScreen extends ConsumerWidget {
     final statusColor = healthy ? colors.success : colors.warning;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('InternGo'),
-        actions: const [ThemeToggleButton()],
-      ),
+      appBar: AppBar(title: const Text('InternGo')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

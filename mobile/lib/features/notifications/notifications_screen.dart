@@ -247,11 +247,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               onPressed: _markAllRead,
               child: const Text('Đọc tất cả'),
             ),
-          IconButton(
-            tooltip: 'Tải lại',
-            onPressed: _load,
-            icon: const Icon(Icons.refresh),
-          ),
         ],
       ),
       body: Column(

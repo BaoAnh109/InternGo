@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
-import '../../app/theme_provider.dart';
 import '../../core/config/build_environment.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_motion.dart';
@@ -199,7 +198,6 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
     final isGuest = ref.watch(authSessionProvider).asData?.value == null;
     final colors = context.appColors;
     final actions = <Widget>[
-      ThemeToggleButton(color: colors.heroText),
       if (isGuest)
         IconButton(
           tooltip: 'Đăng nhập',
@@ -381,10 +379,15 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                           index: index,
                           child: _JobCard(
                             job: jobs[index],
-                            onTap: () => context.push(
-                              '/candidate/jobs/${jobs[index].id}',
-                              extra: _tab == _JobTab.saved,
-                            ),
+                            onTap: () async {
+                              await context.push(
+                                '/candidate/jobs/${jobs[index].id}',
+                                extra: _tab == _JobTab.saved,
+                              );
+                              if (mounted && _tab == _JobTab.saved) {
+                                _reload();
+                              }
+                            },
                           ),
                         ),
                       ),
@@ -574,7 +577,6 @@ class _CandidateJobDetailScreenState
         ),
         title: const Text('Chi tiết công việc'),
         actions: [
-          ThemeToggleButton(color: colors.heroText),
           if (isGuest && canSignIn)
             TextButton.icon(
               onPressed: () => context.go('/login'),

@@ -111,16 +111,7 @@ class _RecruiterJobsScreenState extends ConsumerState<RecruiterJobsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Tin tuyển dụng'),
-      actions: [
-        IconButton(
-          onPressed: _load,
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Tải lại',
-        ),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Tin tuyển dụng')),
     floatingActionButton: _companyId == null
         ? null
         : FloatingActionButton.extended(

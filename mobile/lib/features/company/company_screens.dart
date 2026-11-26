@@ -230,16 +230,7 @@ class _CompanyManagementScreenState
         .map((item) => Map<String, dynamic>.from(item))
         .toList(growable: false);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Hồ sơ công ty'),
-        actions: [
-          IconButton(
-            onPressed: _loading ? null : _load,
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Tải lại',
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Hồ sơ công ty')),
       body: _loading
           ? const DashboardSkeleton()
           : _error != null &&
@@ -247,7 +238,9 @@ class _CompanyManagementScreenState
                 _selectedCompanyId == null &&
                 _name.text.isEmpty
           ? _CompanyMessage(message: _error!, onRetry: _load)
-          : Form(
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: Form(
               key: _formKey,
               child: ListView(
                 padding: const EdgeInsets.all(16),
@@ -448,6 +441,7 @@ class _CompanyManagementScreenState
                 ],
               ),
             ),
+            ),
       bottomNavigationBar: const InternGoNavigationBar(
         role: UserRole.recruiter,
         selectedIndex: 4,
@@ -599,12 +593,7 @@ class _CompanyModerationNoticesScreenState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Thông báo kiểm duyệt'),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Thông báo kiểm duyệt')),
     body: FutureBuilder<List<Map<String, dynamic>>>(
       future: _notices,
       builder: (context, snapshot) {

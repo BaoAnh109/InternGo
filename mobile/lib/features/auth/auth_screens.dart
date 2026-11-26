@@ -754,7 +754,6 @@ class RoleHomeScreen extends ConsumerWidget {
               onPressed: () => context.push('/conversations'),
               icon: const Icon(Icons.chat_bubble_outline),
             ),
-          const ThemeToggleButton(),
           const NotificationBellButton(),
           IconButton(
             tooltip: 'Đăng xuất',
@@ -807,6 +806,10 @@ class RoleHomeScreen extends ConsumerWidget {
                 );
               },
             ),
+            const SizedBox(height: 24),
+            Text('Cài đặt', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 10),
+            const ThemeModeSelectorCard(),
           ],
         ),
       ),
@@ -1019,11 +1022,6 @@ class AuthScaffold extends StatelessWidget {
                 color: colors.primaryDeep.withValues(alpha: 0.08),
               ),
             ),
-          ),
-          const Positioned(
-            top: 8,
-            right: 12,
-            child: SafeArea(child: ThemeToggleButton()),
           ),
           SafeArea(
             child: Center(

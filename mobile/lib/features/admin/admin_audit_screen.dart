@@ -40,12 +40,7 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Nhật ký kiểm toán'),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Nhật ký kiểm toán')),
     body: FutureBuilder<ApiListResult>(
       future: _logs,
       builder: (context, snapshot) {

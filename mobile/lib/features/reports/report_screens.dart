@@ -274,16 +274,7 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Hàng đợi báo cáo'),
-      actions: [
-        IconButton(
-          onPressed: _reload,
-          icon: const Icon(Icons.refresh),
-          tooltip: 'Tải lại',
-        ),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Hàng đợi báo cáo')),
     body: FutureBuilder<List<ReportModel>>(
       future: _reports,
       builder: (context, snapshot) {

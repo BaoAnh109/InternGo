@@ -42,12 +42,7 @@ class _InterviewsScreenState extends ConsumerState<InterviewsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Phỏng vấn'),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Phỏng vấn')),
     body: FutureBuilder<List<Map<String, dynamic>>>(
       future: _interviews,
       builder: (context, snapshot) {

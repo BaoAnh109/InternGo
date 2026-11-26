@@ -227,9 +227,6 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
             ? 'Đơn ứng tuyển của tôi'
             : 'Hồ sơ ứng viên',
       ),
-      actions: [
-        IconButton(onPressed: _reload, icon: const Icon(Icons.refresh)),
-      ],
     ),
     body: FutureBuilder<List<Map<String, dynamic>>>(
       future: _applications,

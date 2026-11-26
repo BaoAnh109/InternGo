@@ -69,14 +69,7 @@ class _ConversationListScreenState
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tin nhắn'),
-        actions: [
-          const NotificationBellButton(),
-          IconButton(
-            tooltip: 'Tải lại',
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
+        actions: const [NotificationBellButton()],
       ),
       body: FutureBuilder<List<ConversationModel>>(
         future: _conversations,

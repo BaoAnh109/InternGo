@@ -304,17 +304,7 @@ class _CandidateProfileScreenState
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Hồ sơ ứng viên'),
-      actions: [
-        const ThemeToggleButton(),
-        IconButton(
-          tooltip: 'Làm mới',
-          onPressed: _loading ? null : _load,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Hồ sơ ứng viên')),
     body: AnimatedStateSwitcher(
       child: _loading
           ? const DashboardSkeleton(key: ValueKey('profile-skeleton'))
@@ -324,7 +314,9 @@ class _CandidateProfileScreenState
               message: _error!,
               onRetry: _load,
             )
-          : Form(
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: Form(
               key: _formKey,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -561,6 +553,7 @@ class _CandidateProfileScreenState
                   ),
                 ],
               ),
+            ),
             ),
     ),
     bottomNavigationBar: const InternGoNavigationBar(
