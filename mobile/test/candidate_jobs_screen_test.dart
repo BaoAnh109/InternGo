@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:interngo_mobile/core/config/build_environment.dart';
 import 'package:interngo_mobile/features/auth/auth_models.dart';
 import 'package:interngo_mobile/features/auth/auth_providers.dart';
+import 'package:interngo_mobile/features/jobs/candidate_browse_components.dart';
 import 'package:interngo_mobile/features/jobs/candidate_jobs_screen.dart';
 import 'package:interngo_mobile/features/jobs/job_models.dart';
 import 'package:interngo_mobile/features/jobs/jobs_providers.dart';
@@ -64,6 +65,43 @@ class _FakeFirebaseUser extends Fake implements firebase.User {
 }
 
 void main() {
+  testWidgets('places the job count below the title on a narrow screen', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 375,
+            child: BrowseResultsHeading(
+              title: 'Việc làm dành cho bạn',
+              resultCount: 6,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    onPressed: () {},
+                    icon: const Icon(Icons.filter_list),
+                  ),
+                  IconButton(
+                    onPressed: () {},
+                    icon: const Icon(Icons.notifications_outlined),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final title = tester.getRect(find.text('Việc làm dành cho bạn'));
+    final count = tester.getRect(find.text('6 việc làm'));
+    expect(count.top, greaterThan(title.bottom));
+    expect(count.left, title.left);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'shows save failure and confirmation inside the job alert sheet',
     (tester) async {

@@ -769,8 +769,8 @@ class _JobDetailHero extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [colors.heroGradientStart, colors.heroGradientEnd],
+          gradient: const LinearGradient(
+            colors: [Color(0xFF43213F), Color(0xFF7C3659)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -861,7 +861,7 @@ class _JobDetailHero extends StatelessWidget {
               Text(
                 _catalogLabel(job.salaryPeriodKey),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.heroSubtext,
+                  color: const Color(0xFFF4DEEB),
                 ),
               ),
           ],
