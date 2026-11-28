@@ -71,6 +71,15 @@ android {
     }
 
     signingConfigs {
+        getByName("debug") {
+            val sharedDebugKeystore = file("debug.keystore")
+            if (sharedDebugKeystore.exists()) {
+                storeFile = sharedDebugKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
         create("release") {
             if (releaseKeysFile.exists()) {
                 storeFile = file(releaseKeys.getProperty("storeFile"))
