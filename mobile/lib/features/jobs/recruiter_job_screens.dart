@@ -261,6 +261,7 @@ class _RecruiterJobEditorScreenState
   DateTime? _deadline;
   bool _loading = true;
   bool _saving = false;
+  bool _hasUnsavedChanges = false;
   String? _error;
 
   @override
@@ -369,10 +370,11 @@ class _RecruiterJobEditorScreenState
       initialDate: _deadline ?? now.add(const Duration(days: 30)),
     );
     if (chosen != null) {
-      setState(
-        () =>
-            _deadline = DateTime(chosen.year, chosen.month, chosen.day, 23, 59),
-      );
+      setState(() {
+        _deadline = DateTime(chosen.year, chosen.month, chosen.day, 23, 59);
+        _hasUnsavedChanges = true;
+        _error = null;
+      });
     }
   }
 
@@ -401,12 +403,18 @@ class _RecruiterJobEditorScreenState
       'applicationDeadline': _deadline?.toUtc().toIso8601String(),
   };
 
-  Future<void> _save() async {
+  Future<bool> _save({bool showSavedSnackBar = true}) async {
+    final formValid = _formKey.currentState?.validate() ?? false;
     if (_deadline == null) {
-      setState(() => _error = 'Chọn hạn ứng tuyển cho bản nháp.');
-      return;
+      setState(() => _error = 'Vui lòng chọn hạn ứng tuyển cho tin.');
+      return false;
     }
-    if (!_formKey.currentState!.validate()) return;
+    if (!formValid) {
+      setState(
+        () => _error = 'Vui lòng điền đầy đủ các trường bắt buộc được tô đỏ.',
+      );
+      return false;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -425,27 +433,53 @@ class _RecruiterJobEditorScreenState
               jobId: _job!.id,
               body: _body(creating: false),
             );
-      if (!mounted) return;
-      setState(() => _job = RecruiterJobModel.fromJson(saved));
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã lưu bản nháp tin tuyển dụng.')),
-      );
+      if (!mounted) return false;
+      setState(() {
+        _job = RecruiterJobModel.fromJson(saved);
+        _hasUnsavedChanges = false;
+      });
+      if (showSavedSnackBar) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã lưu bản nháp tin tuyển dụng.')),
+        );
+      }
+      return true;
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(
         () => _error = error is ApiFailure
             ? error.message
             : 'Chưa lưu được tin tuyển dụng.',
       );
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _publish() async {
-    if (_job == null) {
-      await _save();
-      if (_job == null) return;
+    final formValid = _formKey.currentState?.validate() ?? false;
+    if (_deadline == null || !_deadline!.isAfter(DateTime.now())) {
+      setState(
+        () => _error = 'Hạn ứng tuyển phải là ngày ở tương lai để đăng tin.',
+      );
+      return;
+    }
+    if (!formValid) {
+      setState(
+        () => _error = 'Vui lòng điền đầy đủ các trường bắt buộc được tô đỏ.',
+      );
+      return;
+    }
+    if (_selectedSkills.isEmpty) {
+      setState(
+        () => _error = 'Vui lòng chọn ít nhất 1 kỹ năng yêu cầu trước khi đăng tin.',
+      );
+      return;
+    }
+    if (_job == null || _hasUnsavedChanges) {
+      final saved = await _save(showSavedSnackBar: false);
+      if (!saved || _job == null) return;
     }
     setState(() {
       _saving = true;
@@ -532,6 +566,7 @@ class _RecruiterJobEditorScreenState
                   TextFormField(
                     controller: _title,
                     enabled: !isReadOnly,
+                    onChanged: (_) => _hasUnsavedChanges = true,
                     decoration: const InputDecoration(labelText: 'Tiêu đề'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Nhập tiêu đề trước khi đăng.'
@@ -543,7 +578,10 @@ class _RecruiterJobEditorScreenState
                     'Loại công việc',
                     isReadOnly
                         ? null
-                        : (value) => setState(() => _jobType = value),
+                        : (value) => setState(() {
+                            _jobType = value;
+                            _hasUnsavedChanges = true;
+                          }),
                   ),
                   _catalogDropdown(
                     'workModes',
@@ -551,7 +589,10 @@ class _RecruiterJobEditorScreenState
                     'Hình thức làm việc',
                     isReadOnly
                         ? null
-                        : (value) => setState(() => _workMode = value),
+                        : (value) => setState(() {
+                            _workMode = value;
+                            _hasUnsavedChanges = true;
+                          }),
                   ),
                   _catalogDropdown(
                     'educationLevels',
@@ -559,12 +600,16 @@ class _RecruiterJobEditorScreenState
                     'Trình độ học vấn (không bắt buộc)',
                     isReadOnly
                         ? null
-                        : (value) => setState(() => _education = value),
+                        : (value) => setState(() {
+                            _education = value;
+                            _hasUnsavedChanges = true;
+                          }),
                     nullable: true,
                   ),
                   TextFormField(
                     controller: _location,
                     enabled: !isReadOnly,
+                    onChanged: (_) => _hasUnsavedChanges = true,
                     decoration: const InputDecoration(labelText: 'Địa điểm'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Địa điểm cần có trước khi đăng.'
@@ -584,6 +629,7 @@ class _RecruiterJobEditorScreenState
                     enabled: !isReadOnly,
                     minLines: 4,
                     maxLines: 8,
+                    onChanged: (_) => _hasUnsavedChanges = true,
                     decoration: const InputDecoration(
                       labelText: 'Mô tả công việc',
                     ),
@@ -596,6 +642,7 @@ class _RecruiterJobEditorScreenState
                     enabled: !isReadOnly,
                     minLines: 3,
                     maxLines: 8,
+                    onChanged: (_) => _hasUnsavedChanges = true,
                     decoration: const InputDecoration(labelText: 'Yêu cầu'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Yêu cầu cần có trước khi đăng.'
@@ -606,6 +653,7 @@ class _RecruiterJobEditorScreenState
                     enabled: !isReadOnly,
                     minLines: 2,
                     maxLines: 5,
+                    onChanged: (_) => _hasUnsavedChanges = true,
                     decoration: const InputDecoration(
                       labelText: 'Quyền lợi (không bắt buộc)',
                     ),
@@ -626,11 +674,14 @@ class _RecruiterJobEditorScreenState
                             selected: _selectedSkills.contains(id),
                             onSelected: isReadOnly
                                 ? null
-                                : (selected) => setState(
-                                    () => selected
-                                        ? _selectedSkills.add(id)
-                                        : _selectedSkills.remove(id),
-                                  ),
+                                : (selected) => setState(() {
+                                    if (selected) {
+                                      _selectedSkills.add(id);
+                                    } else {
+                                      _selectedSkills.remove(id);
+                                    }
+                                    _hasUnsavedChanges = true;
+                                  }),
                           );
                         })
                         .toList(growable: false),
@@ -757,6 +808,11 @@ class _RecruiterJobEditorScreenState
     return DropdownButtonFormField<String?>(
       initialValue: value,
       decoration: InputDecoration(labelText: label),
+      validator: nullable
+          ? null
+          : (selected) => selected == null || selected.trim().isEmpty
+                ? 'Vui lòng chọn $label.'
+                : null,
       items: [
         if (nullable)
           const DropdownMenuItem<String?>(

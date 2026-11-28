@@ -207,7 +207,9 @@ class _MyReportsScreenState extends ConsumerState<MyReportsScreen> {
     return ref.read(reportsRepositoryProvider).mine(token: token);
   }
 
-  void _reload() => setState(() => _reports = _load());
+  void _reload() => setState(() {
+        _reports = _load();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -270,7 +272,9 @@ class _AdminReportsScreenState extends ConsumerState<AdminReportsScreen> {
     return ref.read(reportsRepositoryProvider).adminQueue(token: token);
   }
 
-  void _reload() => setState(() => _reports = _load());
+  void _reload() => setState(() {
+        _reports = _load();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -370,7 +374,9 @@ class _AdminReportDetailScreenState
     try {
       await action(await _token());
       if (!mounted) return;
-      setState(() => _report = _load());
+      setState(() {
+        _report = _load();
+      });
     } catch (error) {
       if (!mounted) return;
       final message = error is ApiFailure
@@ -471,7 +477,9 @@ class _AdminReportDetailScreenState
             message: snapshot.error is ApiFailure
                 ? (snapshot.error! as ApiFailure).message
                 : 'Không tải được báo cáo.',
-            onRetry: () => setState(() => _report = _load()),
+            onRetry: () => setState(() {
+              _report = _load();
+            }),
           );
         }
         final report = snapshot.data!;
@@ -661,7 +669,9 @@ class _AdminCaseConversationScreenState
         );
   }
 
-  void _reload() => setState(() => _conversation = _load());
+  void _reload() => setState(() {
+        _conversation = _load();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(

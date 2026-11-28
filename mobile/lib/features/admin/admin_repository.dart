@@ -35,9 +35,20 @@ class AdminRepository {
     'v1/admin/companies/$companyId/verification',
     idToken: token,
     body: {
-      'decision': decision,
+      'status': decision,
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
     },
+  );
+
+  Future<Map<String, dynamic>> setRecruiterAccountStatus({
+    required String token,
+    required String userId,
+    required String status,
+    required String reason,
+  }) => _api.patchObject(
+    'v1/admin/recruiters/$userId/account-status',
+    idToken: token,
+    body: {'status': status, 'reason': reason.trim()},
   );
 
   Future<Map<String, dynamic>> analytics({required String token}) =>

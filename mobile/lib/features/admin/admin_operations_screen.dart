@@ -914,6 +914,101 @@ class _AdminCompanyVerificationScreenState
     }
   }
 
+  Future<void> _toggleRecruiterLock(
+    Map<String, dynamic> company,
+    Map<String, dynamic> recruiter,
+  ) async {
+    final recruiterId = recruiter['id'] as String? ?? '';
+    if (recruiterId.isEmpty || _submitting) return;
+    final isLocked = recruiter['status'] == 'LOCKED';
+    final nextStatus = isLocked ? 'ACTIVE' : 'LOCKED';
+    final reasonController = TextEditingController(
+      text: isLocked ? 'Đã xem xét lại hồ sơ công ty và mở khóa.' : '',
+    );
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          isLocked
+              ? 'Mở khóa tài khoản nhà tuyển dụng'
+              : 'Khóa tài khoản nhà tuyển dụng',
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${company['name'] ?? 'Công ty'}\n'
+              'Tài khoản: ${recruiter['displayName'] ?? ''} (${recruiter['email'] ?? ''})',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: reasonController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Lý do (bắt buộc)',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(isLocked ? 'Mở khóa' : 'Khóa tài khoản'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      reasonController.dispose();
+      return;
+    }
+    final reason = reasonController.text.trim();
+    reasonController.dispose();
+    if (reason.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Vui lòng nhập lý do.')),
+      );
+      return;
+    }
+    setState(() => _submitting = true);
+    try {
+      final token = await _token();
+      await ref.read(adminRepositoryProvider).setRecruiterAccountStatus(
+        token: token,
+        userId: recruiterId,
+        status: nextStatus,
+        reason: reason,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isLocked
+                ? 'Đã mở khóa tài khoản nhà tuyển dụng.'
+                : 'Đã khóa tài khoản nhà tuyển dụng.',
+          ),
+        ),
+      );
+      _reload();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _adminError(error, 'Không thể cập nhật trạng thái tài khoản.'),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -923,19 +1018,23 @@ class _AdminCompanyVerificationScreenState
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'PENDING', label: Text('Chờ duyệt')),
-                ButtonSegment(value: 'VERIFIED', label: Text('Đã duyệt')),
-                ButtonSegment(value: 'REJECTED', label: Text('Từ chối')),
-              ],
-              selected: {_statusFilter},
-              onSelectionChanged: (v) {
-                setState(() {
-                  _statusFilter = v.first;
-                  _companies = _load();
-                });
-              },
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'PENDING', label: Text('Chờ duyệt')),
+                  ButtonSegment(value: 'VERIFIED', label: Text('Đã duyệt')),
+                  ButtonSegment(value: 'REJECTED', label: Text('Từ chối')),
+                  ButtonSegment(value: '', label: Text('Tất cả')),
+                ],
+                selected: {_statusFilter},
+                onSelectionChanged: (v) {
+                  setState(() {
+                    _statusFilter = v.first;
+                    _companies = _load();
+                  });
+                },
+              ),
             ),
           ),
           Expanded(
@@ -982,6 +1081,12 @@ class _AdminCompanyVerificationScreenState
                       final company = items[index];
                       final taxCode = company['taxCode'] as String?;
                       final note = company['verificationNote'] as String?;
+                      final currentRecruiter =
+                          company['currentRecruiter'] as Map<String, dynamic>?;
+                      final recruiterLocked =
+                          currentRecruiter?['status'] == 'LOCKED';
+                      final verificationStatus =
+                          company['verificationStatus'] as String? ?? 'PENDING';
                       return Card(
                         child: Padding(
                           padding: const EdgeInsets.all(14),
@@ -997,6 +1102,23 @@ class _AdminCompanyVerificationScreenState
                                 'MST: ${taxCode ?? 'Chưa cập nhật'} · ${company['address'] ?? '—'}',
                                 style: Theme.of(context).textTheme.bodySmall,
                               ),
+                              if (currentRecruiter != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Chủ sở hữu: ${currentRecruiter['displayName'] ?? ''} (${currentRecruiter['email'] ?? ''}) · ${recruiterLocked ? 'Đang khóa' : 'Đang hoạt động'}',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: recruiterLocked
+                                            ? Theme.of(context)
+                                                .colorScheme
+                                                .error
+                                            : colors.textSecondary,
+                                        fontWeight: recruiterLocked
+                                            ? FontWeight.w600
+                                            : null,
+                                      ),
+                                ),
+                              ],
                               if (note != null && note.isNotEmpty) ...[
                                 const SizedBox(height: 6),
                                 Text(
@@ -1006,9 +1128,11 @@ class _AdminCompanyVerificationScreenState
                                 ),
                               ],
                               const SizedBox(height: 10),
-                              Row(
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
                                 children: [
-                                  if (_statusFilter != 'VERIFIED')
+                                  if (verificationStatus != 'VERIFIED')
                                     FilledButton.icon(
                                       onPressed: _submitting
                                           ? null
@@ -1019,16 +1143,41 @@ class _AdminCompanyVerificationScreenState
                                       ),
                                       label: const Text('Duyệt'),
                                     ),
-                                  if (_statusFilter != 'VERIFIED' &&
-                                      _statusFilter != 'REJECTED')
-                                    const SizedBox(width: 8),
-                                  if (_statusFilter != 'REJECTED')
+                                  if (verificationStatus != 'REJECTED')
                                     OutlinedButton(
                                       onPressed: _submitting
                                           ? null
                                           : () => _decide(company, 'REJECTED'),
                                       child: const Text('Từ chối'),
                                     ),
+                                  if (currentRecruiter != null)
+                                    recruiterLocked
+                                        ? FilledButton.tonalIcon(
+                                            onPressed: _submitting
+                                                ? null
+                                                : () => _toggleRecruiterLock(
+                                                    company,
+                                                    currentRecruiter,
+                                                  ),
+                                            icon: const Icon(
+                                              Icons.lock_open_rounded,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Mở khóa TK'),
+                                          )
+                                        : OutlinedButton.icon(
+                                            onPressed: _submitting
+                                                ? null
+                                                : () => _toggleRecruiterLock(
+                                                    company,
+                                                    currentRecruiter,
+                                                  ),
+                                            icon: const Icon(
+                                              Icons.lock_outline,
+                                              size: 18,
+                                            ),
+                                            label: const Text('Khóa TK'),
+                                          ),
                                 ],
                               ),
                             ],

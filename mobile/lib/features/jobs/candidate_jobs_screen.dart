@@ -672,7 +672,9 @@ class _CandidateJobDetailScreenState
           if (snapshot.hasError || snapshot.data == null) {
             return _LoadError(
               message: _errorMessage(snapshot.error),
-              onRetry: () => setState(() => _job = _load()),
+              onRetry: () => setState(() {
+                _job = _load();
+              }),
             );
           }
           final job = snapshot.data!;
@@ -767,103 +769,182 @@ class _JobDetailHero extends StatelessWidget {
     final colors = context.appColors;
     return FadeSlideIn(
       child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+        clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF43213F), Color(0xFF7C3659)],
+          gradient: LinearGradient(
+            colors: [
+              colors.heroGradientEnd,
+              colors.heroGradientStart,
+              colors.primary,
+            ],
+            stops: const [0.0, 0.58, 1.0],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.16),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: colors.heroGradientStart.withValues(alpha: 0.28),
+              blurRadius: 20,
+              offset: const Offset(0, 10),
+            ),
+          ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Stack(
           children: [
-            Row(
-              children: [
-                Container(
-                  width: 46,
-                  height: 46,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: colors.heroChipBg,
-                    borderRadius: BorderRadius.circular(15),
-                    border: Border.all(color: colors.heroChipBorder),
-                  ),
-                  child: Text(
-                    job.displayCompanyName.isEmpty
-                        ? 'I'
-                        : job.displayCompanyName[0].toUpperCase(),
-                    style: TextStyle(
-                      color: colors.heroText,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          job.displayCompanyName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: colors.heroText),
-                        ),
-                      ),
-                      if (job.isCompanyVerified) ...[
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: 'Nhà tuyển dụng đã xác thực',
-                          child: Icon(
-                            Icons.verified_rounded,
-                            size: 18,
-                            color: colors.heroText,
-                          ),
-                        ),
-                      ],
+            Positioned(
+              right: -36,
+              top: -36,
+              child: Container(
+                width: 148,
+                height: 148,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      Colors.white.withValues(alpha: 0.18),
+                      Colors.white.withValues(alpha: 0.0),
                     ],
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 22),
-            Text(
-              job.displayTitle,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                color: colors.heroText,
-                fontSize: 24,
               ),
             ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _HeroBadge(label: _catalogLabel(job.jobTypeKey)),
-                _HeroBadge(label: _catalogLabel(job.workModeKey)),
-                if (job.viewCount > 0)
-                  _HeroBadge(label: '${job.viewCount} lượt xem'),
-              ].where((badge) => badge.label.isNotEmpty).toList(growable: false),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              job.salaryLabel,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                color: colors.heroText,
-                fontSize: 22,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: colors.heroChipBg,
+                          borderRadius: BorderRadius.circular(15),
+                          border: Border.all(color: colors.heroChipBorder),
+                        ),
+                        child: Text(
+                          job.displayCompanyName.isEmpty
+                              ? 'I'
+                              : job.displayCompanyName[0].toUpperCase(),
+                          style: TextStyle(
+                            color: colors.heroText,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                job.displayCompanyName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(color: colors.heroText),
+                              ),
+                            ),
+                            if (job.isCompanyVerified) ...[
+                              const SizedBox(width: 6),
+                              Tooltip(
+                                message: 'Nhà tuyển dụng đã xác thực',
+                                child: Icon(
+                                  Icons.verified_rounded,
+                                  size: 18,
+                                  color: colors.heroText,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text(
+                    job.displayTitle,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: colors.heroText,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _HeroBadge(label: _catalogLabel(job.jobTypeKey)),
+                      _HeroBadge(label: _catalogLabel(job.workModeKey)),
+                      if (job.viewCount > 0)
+                        _HeroBadge(label: '${job.viewCount} lượt xem'),
+                    ]
+                        .where((badge) => badge.label.isNotEmpty)
+                        .toList(growable: false),
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.payments_outlined,
+                          color: colors.heroText,
+                          size: 22,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                job.salaryLabel,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(
+                                      color: colors.heroText,
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
+                              if (job.salaryPeriodKey != null)
+                                Text(
+                                  _catalogLabel(job.salaryPeriodKey),
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color: const Color(0xFFDCEBFF),
+                                      ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
-            if (job.salaryPeriodKey != null)
-              Text(
-                _catalogLabel(job.salaryPeriodKey),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: const Color(0xFFF4DEEB),
-                ),
-              ),
           ],
         ),
       ),

@@ -25,7 +25,8 @@ final _contactEmailPattern = RegExp(
   r"^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+\-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$",
 );
 final _phoneSeparators = RegExp(r'[ .()-]');
-final _phonePattern = RegExp(r'^\+?\d{7,15}$');
+final _phonePattern = RegExp(r'^0[35789]\d{8}$');
+final _repeatedPhonePattern = RegExp(r'^0(\d)\1{8}$');
 
 String? _validateContactEmail(String? value) {
   final email = value?.trim() ?? '';
@@ -39,9 +40,12 @@ String? _validateContactEmail(String? value) {
 String? _validatePhone(String? value) {
   final phone = value?.trim() ?? '';
   if (phone.isEmpty) return null;
-  if (phone.length > 40 ||
-      !_phonePattern.hasMatch(phone.replaceAll(_phoneSeparators, ''))) {
-    return 'Nhập số điện thoại hợp lệ (7–15 chữ số).';
+  final normalized = phone.replaceAll(_phoneSeparators, '');
+  if (!_phonePattern.hasMatch(normalized)) {
+    return 'Nhập số điện thoại Việt Nam gồm 10 chữ số (đầu 03, 05, 07, 08, 09).';
+  }
+  if (_repeatedPhonePattern.hasMatch(normalized)) {
+    return 'Số điện thoại không hợp lệ.';
   }
   return null;
 }
@@ -611,9 +615,14 @@ class _CandidateProfileScreenState
                   TextFormField(
                     controller: _phone,
                     keyboardType: TextInputType.phone,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(10),
+                    ],
                     autovalidateMode: _personalAutovalidateMode,
                     decoration: const InputDecoration(
                       labelText: 'Số điện thoại',
+                      hintText: 'VD: 0912345678',
                       errorMaxLines: 2,
                     ),
                     validator: _validatePhone,
@@ -664,7 +673,7 @@ class _CandidateProfileScreenState
                     'Loại công việc',
                     (value) => setState(() => _jobType = value),
                   ),
-                ]),
+                ], spacing: 12),
                 _section('Học vấn', [
                   for (var i = 0; i < _educations.length; i++)
                     _draftCard(
@@ -817,7 +826,11 @@ class _CandidateProfileScreenState
                       builder: (context) {
                         final account =
                             ref.watch(authSessionProvider).value;
-                        final verified = account?.emailVerified ?? false;
+                        final isGoogleSignIn =
+                            ref.watch(isGoogleSignInProvider);
+                        final hasPassword = ref.watch(hasPasswordProvider);
+                        final verified =
+                            (account?.emailVerified ?? false) || isGoogleSignIn;
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -844,12 +857,13 @@ class _CandidateProfileScreenState
                                       child: const Text('Xác thực OTP'),
                                     ),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: () =>
-                                  showChangePasswordOtpSheet(context, ref),
-                              icon: const Icon(Icons.lock_reset_outlined),
-                              label: const Text('Đổi mật khẩu (OTP)'),
-                            ),
+                            if (hasPassword && !isGoogleSignIn)
+                              OutlinedButton.icon(
+                                onPressed: () =>
+                                    showChangePasswordOtpSheet(context, ref),
+                                icon: const Icon(Icons.lock_reset_outlined),
+                                label: const Text('Đổi mật khẩu (OTP)'),
+                              ),
                           ],
                         );
                       },
@@ -1272,7 +1286,9 @@ class _CandidateCvPreviewScreenState
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
-                    onPressed: () => setState(() => _pdfBytes = _load()),
+                    onPressed: () => setState(() {
+                      _pdfBytes = _load();
+                    }),
                     icon: const Icon(Icons.refresh),
                     label: const Text('Thử lại'),
                   ),

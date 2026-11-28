@@ -118,7 +118,11 @@ String? authRouteRedirect({
       (location == '/conversations' || location.startsWith('/conversations/'));
   final isNotificationRoute =
       location == '/notifications' || location.startsWith('/notifications/');
-  return isRoleRoute || isConversationRoute || isNotificationRoute
+  final isVerifyEmailRoute = location == '/verify-email';
+  return isRoleRoute ||
+          isConversationRoute ||
+          isNotificationRoute ||
+          isVerifyEmailRoute
       ? null
       : account.homePath;
 }

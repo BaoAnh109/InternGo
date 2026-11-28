@@ -116,8 +116,37 @@ class _CompanyManagementScreenState
     _industry = company?['industry'] as String?;
   }
 
+  String? _normalizeWebsite(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    return 'https://$trimmed';
+  }
+
+  String? _websiteValidator(String? value) {
+    final normalized = _normalizeWebsite(value ?? '');
+    if (normalized == null) return null;
+    final uri = Uri.tryParse(normalized);
+    if (uri == null ||
+        !uri.hasAuthority ||
+        !uri.host.contains('.') ||
+        uri.host.startsWith('.') ||
+        uri.host.endsWith('.')) {
+      return 'Nhập website hợp lệ, ví dụ https://congty.vn.';
+    }
+    return null;
+  }
+
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+    final formValid = _formKey.currentState?.validate() ?? false;
+    if (!formValid) {
+      setState(
+        () => _error = 'Vui lòng kiểm tra lại các trường được tô đỏ.',
+      );
+      return;
+    }
     if (_industry == null) {
       setState(() => _error = 'Chọn lĩnh vực trong danh mục đã cấu hình.');
       return;
@@ -134,7 +163,7 @@ class _CompanyManagementScreenState
         'address': _address.text.trim(),
         'contactEmail': _email.text.trim(),
         'phone': _phone.text.trim(),
-        'website': _nullable(_website.text),
+        'website': _normalizeWebsite(_website.text),
         'taxCode': _nullable(_taxCode.text),
       };
       final repository = ref.read(companyRepositoryProvider);
@@ -389,6 +418,9 @@ class _CompanyManagementScreenState
                             decoration: const InputDecoration(
                               labelText: 'Lĩnh vực',
                             ),
+                            validator: (value) => value == null
+                                ? 'Vui lòng chọn lĩnh vực.'
+                                : null,
                             items: [
                               const DropdownMenuItem<String?>(
                                 value: null,
@@ -445,7 +477,9 @@ class _CompanyManagementScreenState
                             keyboardType: TextInputType.url,
                             decoration: const InputDecoration(
                               labelText: 'Website (không bắt buộc)',
+                              hintText: 'VD: https://congty.vn',
                             ),
+                            validator: _websiteValidator,
                           ),
                           TextFormField(
                             controller: _taxCode,
@@ -701,7 +735,9 @@ class _CompanyModerationNoticesScreenState
         .moderationNotices(token: token, companyId: widget.companyId);
   }
 
-  void _reload() => setState(() => _notices = _load());
+  void _reload() => setState(() {
+        _notices = _load();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(

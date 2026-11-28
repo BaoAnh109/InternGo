@@ -36,7 +36,9 @@ class _AdminAuditScreenState extends ConsumerState<AdminAuditScreen> {
         );
   }
 
-  void _reload() => setState(() => _logs = _load());
+  void _reload() => setState(() {
+        _logs = _load();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(

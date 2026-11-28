@@ -310,6 +310,7 @@ class _MyAppState extends ConsumerState<MyApp> {
   @override
   void initState() {
     super.initState();
+    accountRevokedNotice.addListener(_onAccountRevokedNotice);
     if (!ref.read(firebaseClientConfiguredProvider)) return;
 
     final service = NotificationPushService(
@@ -333,6 +334,16 @@ class _MyAppState extends ConsumerState<MyApp> {
     if (authState != null) _schedulePushSync(authState.value);
   }
 
+  void _onAccountRevokedNotice() {
+    final message = accountRevokedNotice.value;
+    if (message == null || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      messenger?.showSnackBar(SnackBar(content: Text(message)));
+    });
+  }
+
   void _schedulePushSync(firebase.User? user) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_pushService?.syncUser(user));
@@ -341,6 +352,7 @@ class _MyAppState extends ConsumerState<MyApp> {
 
   @override
   void dispose() {
+    accountRevokedNotice.removeListener(_onAccountRevokedNotice);
     _authSubscription?.close();
     _pushService?.dispose();
     super.dispose();
@@ -358,7 +370,85 @@ class _MyAppState extends ConsumerState<MyApp> {
       themeAnimationDuration: const Duration(milliseconds: 280),
       themeAnimationCurve: Curves.easeInOutCubic,
       routerConfig: router,
+      builder: (context, child) => _LeftEdgeSwipeBack(
+        router: router,
+        child: child ?? const SizedBox.shrink(),
+      ),
       debugShowCheckedModeBanner: false,
+    );
+  }
+}
+
+class _LeftEdgeSwipeBack extends StatefulWidget {
+  const _LeftEdgeSwipeBack({required this.router, required this.child});
+
+  final GoRouter router;
+  final Widget child;
+
+  @override
+  State<_LeftEdgeSwipeBack> createState() => _LeftEdgeSwipeBackState();
+}
+
+class _LeftEdgeSwipeBackState extends State<_LeftEdgeSwipeBack> {
+  static const double _edgeWidth = 48.0;
+  static const double _minSwipeDistance = 64.0;
+
+  int? _activePointer;
+  Offset? _startPosition;
+  String? _startUri;
+
+  void _reset() {
+    _activePointer = null;
+    _startPosition = null;
+    _startUri = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) {
+        if (event.position.dx <= _edgeWidth && widget.router.canPop()) {
+          _activePointer = event.pointer;
+          _startPosition = event.position;
+          _startUri = widget.router.routerDelegate.currentConfiguration.uri
+              .toString();
+        }
+      },
+      onPointerMove: (event) {
+        if (event.pointer != _activePointer || _startPosition == null) return;
+        final delta = event.position - _startPosition!;
+        if (delta.dy.abs() > 24 && delta.dy.abs() > delta.dx.abs()) {
+          _reset();
+        }
+      },
+      onPointerUp: (event) {
+        if (event.pointer != _activePointer || _startPosition == null) {
+          _reset();
+          return;
+        }
+        final delta = event.position - _startPosition!;
+        final startUri = _startUri;
+        _reset();
+        if (delta.dx < _minSwipeDistance ||
+            delta.dx <= delta.dy.abs() * 1.5) {
+          return;
+        }
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final currentUri = widget
+              .router
+              .routerDelegate
+              .currentConfiguration
+              .uri
+              .toString();
+          if (currentUri == startUri && widget.router.canPop()) {
+            widget.router.pop();
+          }
+        });
+      },
+      onPointerCancel: (_) => _reset(),
+      child: widget.child,
     );
   }
 }

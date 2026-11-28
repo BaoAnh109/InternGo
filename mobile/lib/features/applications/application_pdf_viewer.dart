@@ -143,7 +143,9 @@ class _ApplicationSnapshotPdfScreenState
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed: () => setState(() => _pdfBytes = _loadPdf()),
+                  onPressed: () => setState(() {
+                    _pdfBytes = _loadPdf();
+                  }),
                   icon: const Icon(Icons.refresh),
                   label: const Text('Thử lại'),
                 ),

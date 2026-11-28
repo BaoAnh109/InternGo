@@ -38,7 +38,9 @@ class _InterviewsScreenState extends ConsumerState<InterviewsScreen> {
       (await ref.read(interviewRepositoryProvider).list(token: await _token()))
           .items;
 
-  void _reload() => setState(() => _interviews = _load());
+  void _reload() => setState(() {
+        _interviews = _load();
+      });
 
   @override
   Widget build(BuildContext context) => Scaffold(

@@ -58,7 +58,9 @@ class _ConversationListScreenState
 
   Future<void> _refresh() async {
     final next = _load();
-    setState(() => _conversations = next);
+    setState(() {
+      _conversations = next;
+    });
     await next;
   }
 

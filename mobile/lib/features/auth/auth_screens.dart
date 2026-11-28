@@ -50,6 +50,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       setState(() => _error = 'Ứng dụng chưa được cấu hình Firebase.');
       return;
     }
+    accountRevokedNotice.value = null;
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -78,6 +79,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       setState(() => _error = 'Ứng dụng chưa được cấu hình Firebase.');
       return;
     }
+    accountRevokedNotice.value = null;
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -97,7 +99,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           safeApplicationReturnLocation(widget.redirectLocation) ??
               account.homePath,
         );
-      } else {
+      } else if (accountRevokedNotice.value == null) {
         context.go(authRouteWithReturn('/register', widget.redirectLocation));
       }
     } catch (error) {
@@ -170,10 +172,17 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 child: const Text('Quên mật khẩu?'),
               ),
             ),
-            if (_error != null) ...[
-              AuthInlineError(message: _error!),
-              const SizedBox(height: 12),
-            ],
+            ValueListenableBuilder<String?>(
+              valueListenable: accountRevokedNotice,
+              builder: (context, revokedMessage, _) {
+                final displayError = _error ?? revokedMessage;
+                if (displayError == null) return const SizedBox.shrink();
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: AuthInlineError(message: displayError),
+                );
+              },
+            ),
             FilledButton(
               onPressed: _isSubmitting ? null : _signIn,
               child: _isSubmitting
@@ -259,6 +268,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       setState(() => _error = 'Ứng dụng chưa được cấu hình Firebase.');
       return;
     }
+    accountRevokedNotice.value = null;
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -699,6 +709,8 @@ class RoleHomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final account = ref.watch(authSessionProvider).asData?.value;
+    final isGoogleSignIn = ref.watch(isGoogleSignInProvider);
+    final hasPassword = ref.watch(hasPasswordProvider);
     final displayName = account?.displayName.trim();
     final greetingName = displayName == null || displayName.isEmpty
         ? 'bạn'
@@ -843,7 +855,7 @@ class RoleHomeScreen extends ConsumerWidget {
               subtitle: subtitle,
               role: role,
             ),
-            if (account != null && !account.emailVerified) ...[
+            if (account != null && !account.emailVerified && !isGoogleSignIn) ...[
               const SizedBox(height: 12),
               _EmailVerificationBanner(
                 onVerify: () => context.push('/verify-email'),
@@ -886,12 +898,14 @@ class RoleHomeScreen extends ConsumerWidget {
             Text('Cài đặt', style: Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 10),
             const ThemeModeSelectorCard(),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => showChangePasswordOtpSheet(context, ref),
-              icon: const Icon(Icons.lock_reset_outlined),
-              label: const Text('Đổi mật khẩu (OTP)'),
-            ),
+            if (hasPassword && !isGoogleSignIn) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () => showChangePasswordOtpSheet(context, ref),
+                icon: const Icon(Icons.lock_reset_outlined),
+                label: const Text('Đổi mật khẩu (OTP)'),
+              ),
+            ],
           ],
         ),
       ),
@@ -1480,6 +1494,7 @@ class _EmailVerificationScreenState
           .read(apiClientProvider)
           .verifyEmailOtp(idToken: token, code: code);
       ref.invalidate(authSessionProvider);
+      await ref.read(authSessionProvider.future);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Xác thực email thành công.')),
@@ -1661,9 +1676,16 @@ class _ChangePasswordOtpSheetState extends State<_ChangePasswordOtpSheet> {
             newPassword: newPassword,
           );
       if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      final router = GoRouter.of(context);
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Đã đổi mật khẩu thành công.')),
+      await widget.ref.read(authGatewayProvider)?.signOut();
+      widget.ref.invalidate(authSessionProvider);
+      router.go('/login');
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Đã đổi mật khẩu thành công. Vui lòng đăng nhập lại.'),
+        ),
       );
     } catch (error) {
       if (mounted) setState(() => _error = _messageFor(error));
