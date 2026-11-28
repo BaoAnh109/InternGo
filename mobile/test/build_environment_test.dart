@@ -2,6 +2,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:interngo_mobile/core/config/build_environment.dart';
 
 void main() {
+  test('local API requires explicit development opt-in', () {
+    final local = Uri.parse('http://10.0.2.2:4000/api');
+    expect(
+      isAllowedApiEndpoint(local, environment: AppEnvironment.development),
+      isFalse,
+    );
+    expect(
+      isAllowedApiEndpoint(
+        local,
+        environment: AppEnvironment.development,
+        allowLocal: true,
+      ),
+      isTrue,
+    );
+    expect(
+      isAllowedApiEndpoint(
+        local,
+        environment: AppEnvironment.production,
+        allowLocal: true,
+      ),
+      isFalse,
+    );
+    for (final url in [
+      'http://169.254.169.254/api',
+      'http://10.0.2.2:4000/api?token=x',
+      'http://user@10.0.2.2:4000/api',
+    ]) {
+      expect(
+        isAllowedApiEndpoint(
+          Uri.parse(url),
+          environment: AppEnvironment.development,
+          allowLocal: true,
+        ),
+        isFalse,
+      );
+    }
+    expect(
+      isAllowedApiEndpoint(
+        Uri.parse('https://api.interngo.vn/api'),
+        environment: AppEnvironment.production,
+      ),
+      isTrue,
+    );
+  });
   test('an unconfigured build has no local fallback or demo identity', () {
     expect(BuildEnvironment.apiBaseUrl, isEmpty);
     expect(BuildEnvironment.current, AppEnvironment.production);

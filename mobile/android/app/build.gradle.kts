@@ -12,10 +12,13 @@ plugins {
 val productionVariantRequested = gradle.startParameter.taskNames.any {
     it.contains("Production", ignoreCase = true)
 }
+val developmentFirebaseAvailable = file("src/development/google-services.json").isFile
 if (productionVariantRequested) {
     require(file("src/production/google-services.json").isFile) {
         "Production Android builds require app/src/production/google-services.json."
     }
+}
+if (productionVariantRequested || developmentFirebaseAvailable) {
     apply(plugin = "com.google.gms.google-services")
 }
 

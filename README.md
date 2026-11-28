@@ -1,114 +1,98 @@
 # InternGo
 
-Ứng dụng Android hỗ trợ tìm việc thực tập và tuyển dụng, xây dựng bằng Flutter, Express/Socket.IO và PostgreSQL. Hệ thống có ba vai trò: **Candidate (Ứng viên)**, **Recruiter (Nhà tuyển dụng)** và **Admin (Quản trị viên)**.
+Ứng dụng Android hỗ trợ tìm việc thực tập và tuyển dụng dành cho ba vai trò: **Ứng viên**, **Nhà tuyển dụng** và **Quản trị viên**. Mobile dùng Flutter; backend cung cấp REST API và Socket.IO, lưu dữ liệu nghiệp vụ bằng PostgreSQL.
 
-App kết nối backend HTTPS dùng chung trên cloud. Người dùng ở các máy khác nhau truy cập cùng nguồn dữ liệu; máy chạy app chỉ cần kết nối Internet. Backend, database và Firebase Emulator không cần chạy trên máy đó.
+## Trạng thái xác minh
 
-## Mục lục
+Kiểm tra trực tiếp ngày **28/11/2026** tại API được ghi trong [runbook Northflank](deployment/northflank.md):
 
-- [Kiến trúc và môi trường hiện tại](#kien-truc)
-- [Chạy nhanh trên máy đã cấu hình](#chay-nhanh)
-- [Thiết lập từ đầu sau khi clone](#thiet-lap)
-- [Chạy trên điện thoại hoặc máy ảo](#chay-android)
-- [Build và cài APK / AAB](#build-release)
-- [Tài khoản và vai trò](#tai-khoan)
-- [Kiểm tra API cloud](#kiem-tra-cloud)
-- [Backend và triển khai server](#backend)
-- [Kiểm tra mã nguồn và quy trình Git](#kiem-tra-ma-nguon)
-- [Lỗi thường gặp](#loi-thuong-gap)
-- [Cấu trúc và tài liệu](#tai-lieu)
+**API base:** `https://p01--interngo-api--mljgq86n9fcx.code.run/api`
 
-<a id="kien-truc"></a>
+| Kiểm tra | Kết quả |
+| --- | --- |
+| `GET /api/health` | PASS, phản hồi đúng hợp đồng liveness |
+| `GET /api/v1/health/ready` | PASS, phản hồi đúng hợp đồng readiness |
+| `GET /api/v1/public/catalogs` | PASS, trả danh mục công khai |
+| `GET /api/v1/jobs` | HTTP 500; danh sách việc làm cloud chưa đạt kiểm tra |
 
-## Kiến trúc và môi trường hiện tại
+Hai lần chạy kiểm tra liên tiếp cho cùng kết quả trên; đây không phải cam kết uptime. Chưa xác minh đăng nhập, OTP email, file private, ứng tuyển, chat hoặc FCM bằng tài khoản thật trong lần cập nhật này. Health/readiness thành công chưa chứng minh toàn bộ nghiệp vụ hoạt động.
+
+Tài liệu triển khai ghi Northflank là host chính, Supabase cung cấp PostgreSQL và private Storage; auto-deploy từ `main`. Cấu hình dashboard, gói tài nguyên và trạng thái auto-deploy chưa được đối chiếu trực tiếp. Manifest Render được giữ làm tham khảo legacy/rollback, không dùng URL Render cũ để thiết lập client mới.
+
+## Chức năng và kiến trúc
+
+| Vai trò | Phạm vi chức năng trong mã nguồn |
+| --- | --- |
+| Khách | Xem danh mục, tìm kiếm và xem tin tuyển dụng công khai |
+| Ứng viên | Hồ sơ, kỹ năng, CV PDF, lưu việc, gợi ý việc, bộ lọc Job Alert, ứng tuyển, rút đơn, lịch phỏng vấn, chat và báo cáo tin |
+| Nhà tuyển dụng | Công ty, yêu cầu xác minh công ty, quản lý tin, xử lý đơn, phỏng vấn/đánh giá, tìm ứng viên đang tìm việc, gửi lời mời và thống kê |
+| Admin | Kiểm duyệt báo cáo/tin, khóa nhà tuyển dụng, chuyển quyền công ty, xác minh công ty, audit và quản lý quyền Admin theo capability |
+
+Danh sách này mô tả mã nguồn, không thay thế nghiệm thu từng luồng trên cloud. Endpoint gợi ý dữ liệu CV hiện dò email/điện thoại/kỹ năng từ văn bản bằng regex; chưa trích xuất nội dung PDF. Job Alert hiện có API quản lý bộ lọc; không suy ra rằng mọi cảnh báo đã được tự động gửi.
 
 ```mermaid
 flowchart LR
-    App[Flutter Android] -->|Đăng nhập| Auth[Firebase Auth]
-    App -->|HTTPS / Socket.IO + ID token| API[Express + Socket.IO trên Northflank Free]
+    App[Flutter Android] --> Auth[Firebase Authentication]
+    App -->|HTTPS REST + Firebase ID token| API[Express API / Northflank]
+    App <-->|Socket.IO| API
     API --> DB[(Supabase PostgreSQL)]
-    API --> Files[Supabase Storage private]
+    API --> Storage[Private Storage]
     API --> Mail[Brevo email OTP]
-    API --> Push[Firebase FCM]
+    Worker[Scheduler / Outbox] --> DB
+    Worker --> FCM[Firebase Cloud Messaging]
 ```
 
-| Thành phần | Công nghệ / cấu hình đang dùng |
-| --- | --- |
-| Mobile | Flutter, Android package `vn.interngo.interngo_mobile`, flavor `production` |
-| API và realtime | Node.js, Express, Socket.IO trên Northflank Free (`nf-compute-10`, Europe - West London), một API instance, auto-deploy từ `main` |
-| Database | PostgreSQL trên Supabase; Prisma quản lý schema/migration |
-| File | Supabase Storage, bucket private `interngo-private`; quyền truy cập do backend kiểm tra |
-| Đăng nhập / thông báo | Firebase Auth Email/Password, Google Sign-In (cần bật Google provider/OAuth) và FCM |
-| Email OTP | Brevo HTTP API, yêu cầu sender đã xác minh |
-| Tác vụ nền | Scheduler trong process API với `RUN_SCHEDULER=true` |
+- Mobile: Riverpod, GoRouter, Dio; giao diện tiếng Việt, theme sáng/tối.
+- Backend: Node.js, Express 5, TypeScript, Zod, Prisma 7 và Socket.IO.
+- Firebase xác thực danh tính; backend kiểm tra role, trạng thái tài khoản, quyền sở hữu và capability từ database.
+- Khi ứng tuyển, hệ thống lưu snapshot hồ sơ và bản PDF riêng. Sửa hồ sơ/CV sau đó không thay đổi snapshot đã nộp.
+- File private được tải qua backend có kiểm tra quyền. Backend hỗ trợ adapter Supabase Storage và Firebase Storage; chọn bằng cấu hình server.
+- Scheduler xử lý tin hết hạn/lịch chưa xác nhận. Outbox phục vụ gửi push có retry. Có thể chạy cùng API hoặc qua worker riêng theo cấu hình triển khai.
 
-**API base dùng chung:** `https://p01--interngo-api--mljgq86n9fcx.code.run/api`.
+Quy tắc chi tiết: [business rules](docs/business/business-rules.md), [state machines](docs/business/state-machines.md), [phân quyền](docs/business/authorization-matrix.md). Các chính sách còn mở nằm trong [open items](docs/open-items.md).
 
-**Host hiện tại:** Backend API/Socket.IO chạy trên Northflank (Free tier `nf-compute-10`, region Europe - West London); PostgreSQL và private Storage ở Supabase. Xem [hướng dẫn Northflank](deployment/northflank.md).
+## Cấu trúc repository
 
-Nhánh `main` là nguồn phát hành production theo quy ước của dự án (auto-deploy lên Northflank). Northflank hiện dùng gói Free (`nf-compute-10`, Europe - West London). App đặt thời gian chờ nhận phản hồi API lên 90 giây. Chưa có cam kết uptime 24/7.
-
-Runtime dùng `NODE_ENV=production`. Setting nghiệp vụ `APP_STAGE=development` vẫn được giữ cùng các policy chưa duyệt; chỉ đổi thành `production` sau khi chốt consent/policy theo [các mục còn mở](docs/open-items.md). Việc đổi nhánh deploy không tự phê duyệt các policy này.
-
-Tại lần nghiệm thu ngày **16/10/2026**, health, readiness, danh mục và danh sách việc làm cloud đã trả 200; Admin đầu tiên đã được xác minh qua Firebase ID token và `/api/v1/me`. APK release đã tải danh mục/việc làm trên máy ảo Android. Các luồng đăng ký/login email-password, Google Sign-In, email OTP, file private, apply/chat và hai thiết bị khác mạng vẫn cần nghiệm thu. Google Sign-In cần bật provider và Web OAuth client trong Firebase Console trước khi build release. Chi tiết bằng chứng nằm trong [runbook server](docs/deployment/server-release.md).
-
-<a id="chay-nhanh"></a>
-
-## Chạy nhanh trên máy đã cấu hình
-
-Mở PowerShell tại thư mục gốc repo. Nếu máy đã có SDK, cấu hình production và khóa ký:
-
-```powershell
-# Kiểm tra cấu hình trước khi build.
-.\scripts\build-release.ps1 -CheckOnly
-
-# Mở máy ảo trong Android Studio hoặc kết nối điện thoại USB trước.
-flutter devices
-
-# Thay SERIAL bằng device ID trong kết quả trên.
-.\CHAY_DU_AN.bat -DeviceId SERIAL
+```text
+HUIT_InterGo/
+├── mobile/              # Flutter app, Android native PDF renderer, tests
+├── backend/             # Express API, Prisma schema/migrations, worker, tests
+├── config/              # Mẫu cấu hình mobile
+├── scripts/             # Chạy/build Android, preflight, kiểm tra cloud
+├── deployment/          # Northflank runbook, Render legacy manifest
+├── database/            # Tài liệu và cấu hình database local
+├── docs/                # Kiến trúc, nghiệp vụ, API, triển khai, kiểm thử
+├── .knowns/             # Ngữ cảnh, tài liệu và task của Knowns
+└── .github/workflows/   # CI backend và mobile
 ```
 
-Ví dụ, nếu máy ảo có ID `emulator-5554`:
+## Chuẩn bị môi trường
+
+Các lệnh dưới đây chạy trong PowerShell tại thư mục gốc repo, trừ khi có `cd` riêng.
 
 ```powershell
-.\scripts\run-android.ps1 -DeviceId emulator-5554
-```
-
-Có thể nhấp đúp `CHAY_DU_AN.bat` khi đã có thiết bị sẵn sàng. Script chạy app ở chế độ release, flavor production, dùng cấu hình `config/mobile.production.json`. Script không tự mở máy ảo.
-
-Đóng app trên thiết bị:
-
-```powershell
-.\TAT_DU_AN.bat
-
-# Nếu có nhiều thiết bị, dùng script và chỉ định đúng ID.
-.\scripts\stop-project.ps1 -DeviceId emulator-5554
-```
-
-Lệnh dừng chỉ force-stop app trên Android; server cloud và máy ảo vẫn tiếp tục chạy.
-
-<a id="thiet-lap"></a>
-
-## Thiết lập từ đầu sau khi clone
-
-### 1. Chuẩn bị công cụ
-
-Các phiên bản dưới đây là cấu hình của [CI trong repo](.github/workflows/ci.yml), dùng làm mốc để tái lập build:
-
-| Công cụ | Phiên bản / yêu cầu |
-| --- | --- |
-| Git | Có trong `PATH`, tài khoản có quyền truy cập repo |
-| Flutter | `3.47.7` stable; Dart đi kèm phải thỏa `^3.13.2` trong pubspec |
-| Node.js và npm | CI dùng Node `24.20.0`; backend yêu cầu Node `>=24` |
-| Java | CI dùng JDK 17; cấu hình Android compile Java/JVM target 17 |
-| Android SDK | Cài qua Android Studio; hoàn tất Android toolchain theo `flutter doctor` |
-| Thiết bị | Điện thoại Android hoặc AVD đã khởi động; có kết nối Internet |
-| PowerShell | Dùng để chạy các script `.ps1` trên Windows |
-
-```powershell
-git clone https://github.com/gibor06/HUIT_InterGo.git
+git clone --branch main https://github.com/gibor06/HUIT_InterGo.git
 cd HUIT_InterGo
+```
+
+Nếu đã có repo và không có thay đổi cần xử lý:
+
+```powershell
+git switch main
+git pull --ff-only origin main
+```
+
+| Công cụ | Mốc cấu hình trong repo |
+| --- | --- |
+| Flutter | CI ghim `3.47.7` stable; Dart SDK phải thỏa `^3.13.2` trong `mobile/pubspec.yaml` |
+| Node.js | Backend yêu cầu `>=24`; CI và Docker dùng `24.20.0` |
+| Java | JDK 17 trong CI; Android Java/JVM target 17 |
+| Android | Android Studio/SDK, platform-tools và điện thoại USB hoặc AVD |
+| Git, PowerShell | Có trong môi trường chạy các lệnh Windows |
+
+Đây là phiên bản khai báo trong repo; đối chiếu toolchain thực tế trước khi build:
+
+```powershell
 flutter --version
 node --version
 java -version
@@ -116,47 +100,45 @@ flutter doctor -v
 flutter doctor --android-licenses
 ```
 
-Giải quyết lỗi Android toolchain mà `flutter doctor` báo trước khi build. Node còn được script release dùng để kiểm tra cấu hình, kể cả khi chỉ chạy mobile.
+Máy chỉ chạy mobile với backend cloud không cần khởi động database, backend hoặc Firebase Emulator. Node.js vẫn cần cho script kiểm tra cấu hình release.
 
-### 2. Chuẩn bị các file cấu hình riêng
+## Cấu hình mobile lần đầu
 
-Các file thật được Git ignore, nên clone repo sẽ chưa có sẵn:
+Clone repo không bao gồm các file cấu hình riêng và khóa ký. Chuẩn bị:
 
-| File | Mục đích | Cách chuẩn bị |
-| --- | --- | --- |
-| `config/mobile.production.json` | API URL và Firebase client options | Copy từ [file mẫu](config/mobile.production.example.json), điền đúng môi trường |
-| `mobile/android/app/src/production/google-services.json` | Firebase native config cho Android production | Tải từ Firebase Project settings → Android app đúng package |
-| `mobile/android/key.properties` | Đường dẫn và thông tin khóa ký release | Copy từ [file mẫu](mobile/android/key.properties.example) |
-| Keystore `.jks` | Ký APK/AAB | Nhận khóa dự án từ người quản lý qua kênh riêng và lưu an toàn |
+| File | Nguồn |
+| --- | --- |
+| `config/mobile.production.json` | Copy từ [mẫu client](config/mobile.production.example.json), điền API base và Firebase options |
+| `mobile/android/app/src/production/google-services.json` | Firebase Console, Android app có package `vn.interngo.interngo_mobile` |
+| `mobile/android/key.properties` | Copy từ [mẫu signing](mobile/android/key.properties.example), điền thông tin khóa được bàn giao |
+| Keystore `.jks` | Khóa ký dự án, lưu ngoài Git |
 
-Nếu file đã tồn tại, giữ cấu hình hiện có; hai lệnh sau chỉ dành cho lần thiết lập đầu:
+Chỉ copy khi file đích chưa tồn tại:
 
 ```powershell
-Copy-Item config/mobile.production.example.json config/mobile.production.json
-Copy-Item mobile/android/key.properties.example mobile/android/key.properties
+if (!(Test-Path config/mobile.production.json)) {
+    Copy-Item config/mobile.production.example.json config/mobile.production.json
+}
+if (!(Test-Path mobile/android/key.properties)) {
+    Copy-Item mobile/android/key.properties.example mobile/android/key.properties
+}
 ```
 
-### 3. Điền cấu hình mobile
+Trong config client, đặt `APP_ENV` là `production`, `USE_FIREBASE_AUTH_EMULATOR` là `false` và `API_BASE_URL` là API base Northflank ở đầu README. Thay toàn bộ placeholder; lưu ý `/v1/jobs` đang lỗi trong lần xác minh trên.
 
-Trong `config/mobile.production.json`, đặt `APP_ENV` thành `production`, `API_BASE_URL` thành endpoint hiện hành `https://interngo-development.onrender.com/api` cho tới khi cutover được xác minh, và `USE_FIREBASE_AUTH_EMULATOR` thành boolean `false`. Khi Northflank sẵn sàng, thay URL bằng hostname thật của service rồi build/phát hành APK/AAB mới. Thay toàn bộ placeholder Firebase trong file mẫu.
+Các trường phải khớp file native Firebase của cùng project/app:
 
-Lấy các giá trị từ `google-services.json` của cùng app Android:
-
-| Trường trong config mobile | Trường tương ứng trong `google-services.json` |
+| Trường client | Nguồn trong `google-services.json` |
 | --- | --- |
 | `FIREBASE_PROJECT_ID` | `project_info.project_id` |
-| `FIREBASE_MESSAGING_SENDER_ID` | `project_info.project_number`, lưu dưới dạng chuỗi |
-| `FIREBASE_APP_ID` | `client_info.mobilesdk_app_id` của client có package `vn.interngo.interngo_mobile` |
+| `FIREBASE_MESSAGING_SENDER_ID` | `project_info.project_number`, dạng chuỗi |
+| `FIREBASE_APP_ID` | `client_info.mobilesdk_app_id` của client đúng package |
 | `FIREBASE_API_KEY` | `api_key[].current_key` của client đó |
-| `GOOGLE_SERVER_CLIENT_ID` | `oauth_client[].client_id` có `client_type: 3` (Web client) |
+| `GOOGLE_SERVER_CLIENT_ID` | Web OAuth client, `oauth_client[].client_type: 3` |
 
-Đặt file native tại đúng đường dẫn `mobile/android/app/src/production/google-services.json`. Trong Firebase Console, bật Authentication Email/Password và Google, thêm SHA-1/SHA-256 của chứng chỉ debug và release cho Android app, rồi tải lại file native. `GOOGLE_SERVER_CLIENT_ID` phải là Web OAuth client trong cùng file. Release preflight sẽ báo lỗi nếu thiếu Web client hoặc ID không khớp. Firebase project của app và backend phải trùng nhau.
+Bật Email/Password và Google provider trong Firebase Authentication nếu dùng các luồng tương ứng. Đăng ký SHA-1/SHA-256 của chứng chỉ ký và tải lại native config khi cần. Firebase project phía mobile và backend phải khớp.
 
-Các trường Firebase phía client được đóng gói vào app. **DATABASE_URL, Firebase Admin JSON, Supabase server/storage key, BREVO_API_KEY và OTP_HMAC_SECRET chỉ nằm ở server**, không thêm vào config mobile.
-
-### 4. Cấu hình khóa ký release
-
-Sửa `mobile/android/key.properties` bằng trình soạn thảo trên máy:
+`key.properties` dùng đường dẫn keystore thật, ví dụ:
 
 ```properties
 storeFile=C:/secure/interngo-upload.jks
@@ -165,129 +147,57 @@ keyAlias=interngo
 keyPassword=YOUR_KEY_PASSWORD
 ```
 
-Đường dẫn trên là ví dụ; dùng đường dẫn tuyệt đối đến keystore thật, dấu `/` như trong mẫu. Alias và mật khẩu phải khớp khóa được bàn giao. Sao lưu keystore cùng thông tin ký ngoài Git. Khi cập nhật app đã cài, cần dùng đúng chứng chỉ ký trước đó.
+Giữ đúng khóa đã dùng để ký app hiện hành. Database URL, Firebase Admin JSON, Supabase server key, Brevo API key và OTP secret chỉ cấu hình ở server; không đưa vào client hay Git.
 
-Chỉ khi thiết lập một ứng dụng mới chưa có khóa dự án, người quản lý mới tạo khóa bằng `keytool` (nhập mật khẩu theo lời nhắc):
+## Chạy và build Android
 
-```powershell
-New-Item -ItemType Directory -Force C:\secure
-keytool -genkeypair -v -keystore C:\secure\interngo-upload.jks -alias interngo -keyalg RSA -keysize 2048 -validity 10000
-```
-
-### 5. Kiểm tra trước khi chạy
+Kiểm tra cấu hình trước:
 
 ```powershell
 .\scripts\build-release.ps1 -CheckOnly
-```
-
-Preflight kiểm tra URL HTTPS public kết thúc bằng `/api`, Firebase client/native khớp package production, không dùng project demo/emulator, không có trường server credential và có `key.properties`. Keystore/mật khẩu được Gradle kiểm tra khi build thật. Lệnh này chưa kiểm tra server đang hoạt động.
-
-<a id="chay-android"></a>
-
-## Chạy trên điện thoại hoặc máy ảo
-
-### Điện thoại USB
-
-1. Bật Developer options và USB debugging trên Android.
-2. Kết nối USB và chấp nhận hộp thoại cho phép debug trên điện thoại.
-3. Chạy `flutter devices`, lấy device ID rồi chạy script:
-
-```powershell
 flutter devices
-.\scripts\run-android.ps1 -DeviceId SERIAL
 ```
 
-### Máy ảo Android
+Preflight kiểm tra cấu hình client/native và sự tồn tại của `key.properties`. Gradle kiểm tra keystore khi build thật. `-CheckOnly` không xác minh API cloud hoặc chứng minh APK build thành công.
 
-1. Mở Android Studio → Device Manager, tạo/chọn AVD và nhấn Start.
-2. Chờ Android khởi động xong, kiểm tra bằng `flutter devices`.
-3. Chạy với ID máy ảo, ví dụ `emulator-5554`, như phần chạy nhanh.
-
-Máy ảo chỉ chạy Android client. Kết nối Internet của máy ảo phải truy cập được endpoint HTTPS cloud; API URL không dùng `10.0.2.2`, localhost hoặc IP LAN của máy phát triển.
-
-Có thể chỉ định file cấu hình và thiết bị:
+Mở AVD trong Android Studio hoặc kết nối điện thoại đã bật USB debugging, chấp nhận quyền debug, rồi chạy:
 
 ```powershell
-.\scripts\run-android.ps1 -DeviceId SERIAL -ConfigPath config/mobile.production.json
+.\scripts\run-android.ps1 -DeviceId emulator-5554
+# Hoặc wrapper nhận cùng tham số:
+.\CHAY_DU_AN.bat -DeviceId emulator-5554
 ```
 
-`run-android.ps1` thực hiện preflight rồi gọi `flutter run --release --flavor production` với Dart defines từ file cấu hình. Để cập nhật mã nguồn trong chế độ release, dừng phiên chạy và chạy lại script.
+Thay `emulator-5554` bằng ID từ `flutter devices`. Script chạy **release**, flavor **production**, dùng `config/mobile.production.json`; không tự mở máy ảo và không có hot reload. Có thể truyền `-ConfigPath` để chọn file cấu hình khác.
 
-<a id="build-release"></a>
-
-## Build và cài APK / AAB
-
-Chạy từ thư mục gốc repo:
+Build artifact đã ký:
 
 ```powershell
-# APK đã ký, tách theo kiến trúc CPU.
 .\scripts\build-release.ps1
-
-# Android App Bundle phục vụ quy trình phát hành.
 .\scripts\build-release.ps1 -Format appbundle
 ```
 
-Script lấy dependency theo lockfile và build flavor `production` ở chế độ release với khóa riêng. Thư mục APK sau khi build thành công: `mobile/build/app/outputs/flutter-apk/`.
+APK được tách theo ABI trong `mobile/build/app/outputs/flutter-apk/`; AAB nằm dưới `mobile/build/app/outputs/bundle/`. Dùng đường dẫn artifact Flutter in ra sau khi build. Chọn ARM64 cho phần lớn điện thoại, x86_64 cho máy ảo tương ứng; AAB dùng cho quy trình phân phối qua store/bundletool.
 
-| File APK | Thiết bị đích |
-| --- | --- |
-| `app-arm64-v8a-production-release.apk` | Điện thoại ARM64 |
-| `app-armeabi-v7a-production-release.apk` | Thiết bị ARM 32-bit |
-| `app-x86_64-production-release.apk` | Máy ảo / thiết bị Android x86_64 |
-
-Với AAB, xem đường dẫn kết quả do Flutter in sau build; output nằm dưới `mobile/build/app/outputs/bundle/`. AAB cần quy trình phân phối của store/bundletool, không cài trực tiếp như APK.
-
-Nếu có Android SDK platform-tools trong `PATH`, cài APK bằng ADB:
+Dừng app production trên thiết bị:
 
 ```powershell
-adb devices
-adb -s emulator-5554 install -r mobile/build/app/outputs/flutter-apk/app-x86_64-production-release.apk
+.\scripts\stop-project.ps1 -DeviceId emulator-5554
+# Nếu chỉ có một thiết bị và adb có trong PATH:
+.\TAT_DU_AN.bat
 ```
 
-Người chỉ dùng app có thể nhận APK production đã ký từ nhóm, chép vào điện thoại và mở file để cài; cho phép cài từ nguồn đó khi Android yêu cầu. Người dùng APK không cần Flutter, Node.js hoặc cấu hình database. APK là kết quả build cục bộ; CI hiện không phát hành APK production để tải xuống.
+Script dừng chỉ force-stop package `vn.interngo.interngo_mobile`. Nó không dừng server cloud, AVD hoặc giải phóng cổng backend/database/emulator local. Wrapper `TAT_DU_AN.bat` không chuyển tiếp tham số thiết bị.
 
-<a id="tai-khoan"></a>
+## Tài khoản
 
-## Tài khoản và vai trò
+Ứng viên và nhà tuyển dụng đăng ký trong app bằng Firebase identity thật. Role được lưu ở database và không đổi qua sửa hồ sơ. Admin đầu tiên được cấp bằng quy trình `db:bootstrap-admin`; tạo Admin tiếp theo cần capability phù hợp và được audit. Xem [runbook server](docs/deployment/server-release.md).
 
-| Vai trò | Cách có tài khoản thật | Chức năng chính |
-| --- | --- | --- |
-| Candidate | Đăng ký trong app và chọn vai trò ứng viên | Hồ sơ/CV, tìm việc, ứng tuyển, lịch phỏng vấn và chat |
-| Recruiter | Đăng ký trong app và chọn vai trò nhà tuyển dụng | Công ty, tin tuyển dụng, xử lý ứng tuyển, phỏng vấn và chat theo quyền |
-| Admin | Identity Firebase thật và quy trình cấp quyền có kiểm soát | Quản trị, kiểm duyệt; một số thao tác cần capability riêng |
+Cloud không tự tạo tài khoản demo khi API khởi động. Tài liệu demo/emulator cũ chỉ phục vụ môi trường local được cấu hình riêng.
 
-Vai trò được chọn khi đăng ký và không đổi qua luồng cập nhật hồ sơ. Cloud không tự seed tài khoản hoặc mật khẩu demo. Dùng email/mật khẩu đã tự tạo; Admin hiện có dùng mật khẩu do chủ tài khoản đặt trong Firebase, không phải mật khẩu trong tài liệu demo cũ.
+## Backend và kiểm thử
 
-Admin đầu tiên được cấp bằng script `db:bootstrap-admin` sau khi xác minh đúng Firebase UID/email và database đích. Hệ thống hiện đã có Admin đầu tiên; thao tác cấp thêm phải theo quyền Admin hiện hành. Xem [runbook server](docs/deployment/server-release.md) và [ma trận phân quyền](docs/business/authorization-matrix.md). Không tạo role Admin bằng cách sửa JSON phía client.
-
-<a id="kiem-tra-cloud"></a>
-
-## Kiểm tra API cloud
-
-Từ máy có Node.js:
-
-```powershell
-node scripts/verify-cloud.mjs https://p01--interngo-api--mljgq86n9fcx.code.run/api
-```
-
-Script chỉ đọc và kiểm tra hợp đồng phản hồi của bốn endpoint:
-
-| Endpoint | Kiểm tra |
-| --- | --- |
-| `/api/health` | Process API phản hồi |
-| `/api/v1/health/ready` | Database và runner sẵn sàng theo cấu hình |
-| `/api/v1/public/catalogs` | Danh mục công khai |
-| `/api/v1/jobs` | Danh sách việc làm công khai |
-
-Không có `FIREBASE_ID_TOKEN` trong environment thì script thông báo phần auth còn chờ nghiệm thu. Nếu operator đã cấp token người dùng thật vào environment của phiên chạy, script kiểm tra thêm `/api/v1/me`; không in hoặc lưu token vào tài liệu.
-
-Danh sách việc làm rỗng vẫn là phản hồi hợp lệ khi cloud chưa có tin. Health/readiness thành công chưa chứng minh email, upload/download, chat hay nghiệp vụ ghi dữ liệu hoạt động đầy đủ.
-
-<a id="backend"></a>
-
-## Backend và triển khai server
-
-### Cài dependency, build và test
+Cài dependency và kiểm tra từ repo root:
 
 ```powershell
 cd backend
@@ -298,41 +208,9 @@ npm run db:verify-migration
 cd ..
 ```
 
-Migration verifier áp dụng các migration vào PGlite để kiểm tra schema, không migrate database cloud. Các lệnh kiểm tra này không yêu cầu mỗi lập trình viên khởi động PostgreSQL/Firebase Emulator.
+Build sinh Prisma Client và biên dịch TypeScript. Migration verifier dùng PGlite để kiểm tra migration, không migrate database cloud. Test sử dụng các adapter/mock theo từng suite; kết quả test local không thay thế nghiệm thu provider thật.
 
-### Chạy backend với hạ tầng thật
-
-Operator chuẩn bị toàn bộ biến server trong environment của process theo [.env.example](.env.example) và [runbook triển khai](docs/deployment/server-release.md): database TLS, Firebase Admin, private Storage, Brevo, OTP và các policy nghiệp vụ. Các placeholder trong mẫu phải được thay bằng cấu hình đích. Backend production không tự nạp `.env` ở thư mục gốc.
-
-Sau khi build và đã inject đủ cấu hình vào phiên PowerShell:
-
-```powershell
-cd backend
-$env:NODE_ENV = 'production'
-npm start
-```
-
-`npm start` chạy `dist/server.js`; nếu muốn chạy worker độc lập có thể dùng `npm run worker` với cấu hình operator tương ứng. Trên Render hiện dùng scheduler cùng API (`RUN_SCHEDULER=true`), tránh chạy thêm worker trùng. Máy chỉ chạy mobile không cần thực hiện mục này.
-
-### Render hiện tại và rollback
-
-- Dockerfile: [backend/Dockerfile](backend/Dockerfile); build context là thư mục gốc repo. Build thử: `docker build --target runtime -f backend/Dockerfile .`.
-- Manifest [deployment/render-free.yaml](deployment/render-free.yaml) hiện chỉ giữ làm tài liệu legacy/rollback; server port `10000`, health check `/api/v1/health/ready`.
-- Biến server đặt trực tiếp trong Render Environment. Firebase Admin JSON dùng Secret Files; không đưa secret vào Docker image hay config mobile.
-- Migration là thao tác operator riêng qua admin image/job. Startup API không chạy migration, reset hoặc seed. Backup và đối chiếu database đích trước migration mới.
-- Database/file bền vững nằm trên Supabase; không lưu file người dùng lâu dài trên Render filesystem. Bucket phải private. Supabase Data API hiện đã tắt; chỉ bật lại khi grants/RLS nghiệp vụ đã được thiết kế và kiểm tra.
-
-Render hiện là endpoint đang dùng. Auto-deploy của Render vẫn tắt; giữ service này cho tới khi Northflank readiness và các luồng cần thiết đã được nghiệm thu.
-
-### Đích Northflank
-
-Northflank chưa được provision hoặc xác minh. Hướng dẫn cấu hình project, auto-deploy từ `main`, port, health checks, secrets và quota nằm trong [deployment/northflank.md](deployment/northflank.md). Push lên `deloy/BE` không tự deploy; sau khi review/merge vào `main`, Northflank sẽ tự build/deploy theo lựa chọn đã chốt.
-
-<a id="kiem-tra-ma-nguon"></a>
-
-## Kiểm tra mã nguồn và quy trình Git
-
-Kiểm tra Flutter từ thư mục `mobile`:
+Kiểm tra mobile:
 
 ```powershell
 cd mobile
@@ -342,62 +220,67 @@ flutter test --concurrency=2
 cd ..
 ```
 
-[GitHub Actions CI](.github/workflows/ci.yml) kiểm tra backend build/tests, migration verifier, Docker runtime image, Flutter analyze/tests và compile APK `development`. Cấu hình native placeholder trong CI chỉ phục vụ compile; app đó không có endpoint/Firebase Dart options để dùng hệ thống thật. Build production cần cấu hình và khóa ký riêng như hướng dẫn trên.
+Kiểm tra preflight release bằng fixture:
 
-Khi làm tính năng hoặc sửa tài liệu, tạo nhánh từ `main` đã cập nhật, commit đúng phạm vi, push nhánh và mở Pull Request vào `main`. Xem diff và kết quả CI trước khi merge; chỉ deploy server khi thay đổi cần phát hành runtime.
+```powershell
+node --test scripts/release-config.test.mjs
+```
 
-<a id="loi-thuong-gap"></a>
+[CI](.github/workflows/ci.yml) khai báo backend migration/build/test, Docker runtime build, Flutter analyze/test và compile APK debug flavor `development`. APK compile trong CI dùng placeholder; chưa phải APK production đã cấu hình/ký để sử dụng hệ thống thật.
+
+Để chạy backend, operator chuẩn bị biến server theo [.env.example](.env.example) và [runbook server](docs/deployment/server-release.md). Production chỉ nhận environment được inject, không tự nạp `.env` gốc:
+
+```powershell
+cd backend
+$env:NODE_ENV = 'production'
+# Inject đầy đủ cấu hình server trước npm start.
+npm start
+```
+
+`npm start` chạy `dist/server.js`. `npm run worker` chạy worker độc lập sau build. Chọn topology scheduler theo runbook; không bật thêm worker ngoài cấu hình đã thống nhất. Startup API không tự migrate, reset hoặc seed database. Thao tác migration/admin dùng quy trình operator riêng.
+
+`NODE_ENV` điều khiển runtime; `APP_STAGE` điều khiển ràng buộc môi trường nghiệp vụ. Không tự đổi policy consent từ development sang production khi các mục trong [open items](docs/open-items.md) chưa được duyệt.
+
+## Kiểm tra cloud và triển khai
+
+```powershell
+node scripts/verify-cloud.mjs https://p01--interngo-api--mljgq86n9fcx.code.run/api
+```
+
+Script kiểm tra lần lượt health, readiness, catalogs và jobs; dừng tại lỗi đầu tiên và trả exit code khác 0. Khi operator cấp `FIREBASE_ID_TOKEN` qua environment, script kiểm tra thêm `/api/v1/me` sau các bước công khai. Không có token thì phần auth còn chờ xác minh.
+
+Docker build từ **repo root**:
+
+```powershell
+docker build --target runtime -f backend/Dockerfile .
+```
+
+Runtime image chạy bằng user `node`, port mặc định `10000`; health paths là `/api/health` và `/api/v1/health/ready`. Xem [Northflank](deployment/northflank.md) để cấu hình service, secrets và deploy. [Manifest Render](deployment/render-free.yaml) là tài liệu legacy/rollback.
+
+Theo runbook, merge vào `main` có thể kích hoạt auto-deploy Northflank. Kiểm tra diff, CI và cấu hình service trước khi phát hành. API public hiện trả lỗi danh sách việc làm như ghi ở đầu README; cần xử lý/nghiệm thu trước khi coi hệ thống sẵn sàng.
 
 ## Lỗi thường gặp
 
-| Hiện tượng | Cách xử lý |
+| Hiện tượng | Kiểm tra |
 | --- | --- |
-| PowerShell chặn chạy `.ps1` | Gọi script qua `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-android.ps1 -DeviceId SERIAL`, hoặc dùng `CHAY_DU_AN.bat`. |
-| Thiếu client config / còn `YOUR-...` | Làm lại bước cấu hình mobile; không thay bằng localhost hoặc Firebase demo. |
-| `Native Firebase and release client options must match` | Đối chiếu project ID/number, app ID, API key và đúng client package production trong file native. |
-| App hiện màn hình yêu cầu cấu hình | Build bằng script release để truyền đủ Dart defines; lệnh `flutter run` trống hoặc bản compile CI chưa cấu hình môi trường thật. |
-| `No devices`, ADB `unauthorized` | Mở AVD hoặc kết nối USB, chấp nhận quyền debug; kiểm tra lại `flutter devices` / `adb devices`. |
-| Có nhiều thiết bị | Truyền `-DeviceId` cho script chạy/dừng. `TAT_DU_AN.bat` không chuyển tiếp tham số device. |
-| AVD báo thiếu RAM / build Gradle hết bộ nhớ | Đóng ứng dụng nặng và chỉ mở một AVD; kiểm tra dung lượng/bộ nhớ trước khi chạy lại. Repo đã giới hạn Gradle heap 2 GiB và workers 2. |
-| Thiếu `key.properties`, keystore hoặc mật khẩu ký sai | Kiểm tra đường dẫn tuyệt đối, alias và thông tin khóa được bàn giao; không thay khóa dự án để vượt lỗi build. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | APK mới và app đã cài khác chứng chỉ ký. Build lại bằng đúng khóa trước đó; chỉ gỡ app cũ sau khi đã chấp nhận mất dữ liệu cục bộ. |
-| API tải lâu / timeout ở lần đầu | Kiểm tra Internet, chờ cold start rồi thử lại thao tác đọc hoặc chạy script verify cloud; xem trạng thái Render/Supabase nếu vẫn lỗi. |
-| API trả 401 | Đăng nhập lại bằng tài khoản Firebase thật đúng môi trường; token hết hạn, token giả và tài khoản emulator sẽ không được chấp nhận. |
-| API trả 403 | Kiểm tra role, trạng thái tài khoản và capability; đổi giao diện phía client không cấp thêm quyền server. |
-| Không nhận email OTP | Operator kiểm tra Brevo HTTP API key, sender đã xác minh, quota và log gửi; người dùng kiểm tra spam. |
-| Nhập đúng mật khẩu nhưng app báo invalid | Bộ gõ tiếng Việt (Unikey/EVKey) biến đổi ký tự khi gõ hoa/số/ký tự đặc biệt. Chuyển Unikey sang tiếng Anh [E] (Ctrl+Shift hoặc Alt+Z) rồi nhập lại. |
-| Mở app hiện Đăng ký thay vì Đăng nhập | Nhấn vào liên kết "Đã có tài khoản? Đăng nhập" ở dưới đáy màn hình để chuyển sang đăng nhập. |
-| Cổng mạng (Port 4000, 9099, 5432) bị chiếm dụng | Chạy `.\TAT_DU_AN.bat` để tự động giải phóng tất cả các cổng bị kẹt. |
+| PowerShell chặn `.ps1` | Dùng wrapper `CHAY_DU_AN.bat` hoặc gọi `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-android.ps1 -DeviceId SERIAL` |
+| Thiếu config / còn placeholder | Điền client config, native Firebase và khóa ký trước preflight |
+| Native Firebase/client options không khớp | Đối chiếu project, app ID, API key, package production và Web OAuth client |
+| Không có thiết bị / ADB unauthorized | Mở AVD hoặc kết nối USB, chấp nhận debug; kiểm tra `flutter devices` và `adb devices` |
+| Nhiều thiết bị | Truyền `-DeviceId` cho script chạy/dừng |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | APK và app đã cài dùng khóa khác nhau; build bằng đúng chứng chỉ dự án |
+| API 401 / 403 | Kiểm tra Firebase project, phiên đăng nhập, đăng ký account, trạng thái, role và quyền backend |
+| API 500 tại danh sách việc làm | Operator kiểm tra log theo request ID, schema/migration và cấu hình backend; health PASS không loại trừ lỗi nghiệp vụ |
+| Không nhận OTP | Kiểm tra sender/key/quota Brevo, phản hồi API và thư mục spam |
+| App báo thiếu cấu hình | Build bằng script để truyền Dart defines; APK compile CI không có cấu hình sử dụng thật |
+| Cổng local đang bị chiếm | Xác định và dừng đúng process local; script dừng app Android không giải phóng các cổng đó |
 
-<a id="tai-lieu"></a>
+## Tài liệu liên quan
 
-## Cấu trúc và tài liệu
-
-```text
-HUIT_InterGo/
-├── mobile/               # Flutter Android client
-├── backend/              # Express API, Socket.IO, Prisma, tests
-├── config/               # Mẫu cấu hình client
-├── scripts/              # Chạy/build app, kiểm tra cloud
-├── deployment/           # Manifest Render
-├── database/             # Tài liệu/SQL liên quan database
-├── docs/                 # Nghiệp vụ, kiến trúc, API, triển khai, kiểm thử
-└── .github/workflows/    # CI
-```
-
-- [Báo cáo phân công công việc chi tiết (4 thành viên)](PHAN_CHIA_CONG_VIEC.md)
-- [Báo cáo đặc tả các luồng nghiệp vụ hoàn chỉnh (có sơ đồ & hình ảnh)](docs/BAO_CAO_LUONG_NGHIEP_VU.md)
-- [Server release và hướng dẫn lấy credentials](docs/deployment/server-release.md)
-- [Kế hoạch refactor backend từ main](docs/deployment/2026-10-15-main-shared-backend-refactor-plan.md)
-- [Kiến trúc hệ thống](docs/architecture/system-architecture.md), [kiến trúc mobile](docs/architecture/mobile-architecture.md)
-- [OpenAPI](docs/api/openapi.yaml), [Realtime API](docs/api/realtime.md), [mã lỗi](docs/api/error-codes.md)
-- [Business rules](docs/business/business-rules.md), [state machines](docs/business/state-machines.md), [phân quyền](docs/business/authorization-matrix.md)
+- [Kiến trúc hệ thống](docs/architecture/system-architecture.md), [backend](docs/architecture/backend-architecture.md), [mobile](docs/architecture/mobile-architecture.md)
+- [OpenAPI](docs/api/openapi.yaml), [Realtime](docs/api/realtime.md), [mã lỗi](docs/api/error-codes.md)
 - [Schema](docs/database/schema.md), [ERD](docs/database/erd.md)
-- [Kế hoạch kiểm thử](docs/testing/test-plan.md), [policy còn mở](docs/open-items.md)
-- [Danh sách tài khoản Demo & Quy trình Seed](docs/demo-accounts.md)
+- [Kế hoạch kiểm thử](docs/testing/test-plan.md), [test cases nghiệp vụ](docs/testing/business-cases.md)
+- [Báo cáo luồng nghiệp vụ](docs/BAO_CAO_LUONG_NGHIEP_VU.md), [phân công 4 thành viên](PHAN_CHIA_CONG_VIEC.md)
 
-Các tài liệu local/emulator, Neon và demo accounts trước đợt refactor là tham khảo lịch sử. Hướng dẫn chạy mặc định hiện hành nằm trong README này và runbook server; không lấy mật khẩu demo hoặc script seed cũ để cấu hình cloud thật.
-
----
-*Dự án Đồ án Chuyên ngành / Tốt nghiệp - Khoa Công nghệ Thông tin - Trường Đại học Công Thương TP.HCM (HUIT).*
-
+Tài liệu local/emulator, demo accounts và hạ tầng cũ có thể phản ánh giai đoạn trước. Đối chiếu mã nguồn, cấu hình môi trường và bằng chứng chạy thực tế khi có khác biệt.

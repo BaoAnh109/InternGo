@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
 import '../../app/theme.dart';
+import '../../core/widgets/app_logo.dart';
 import '../../app/theme_provider.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_motion.dart';
@@ -616,7 +617,6 @@ class AuthRouterLoadingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.appColors;
     return Scaffold(
       body: Center(
         child: Padding(
@@ -624,34 +624,7 @@ class AuthRouterLoadingScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 64,
-                height: 64,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [colors.heroGradientStart, colors.heroGradientEnd],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: [
-                    BoxShadow(
-                      color: colors.navShadow,
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Text(
-                  'N',
-                  style: TextStyle(
-                    color: colors.heroText,
-                    fontSize: 32,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
+              const AppLogo(size: 64),
               const SizedBox(height: 18),
               Text(
                 'InternGo',
@@ -1302,37 +1275,7 @@ class AuthScaffold extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Container(
-                                width: 52,
-                                height: 52,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      colors.heroGradientStart,
-                                      colors.heroGradientEnd,
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(17),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: colors.navShadow,
-                                      blurRadius: 16,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ],
-                                ),
-                                child: Text(
-                                  'N',
-                                  style: TextStyle(
-                                    color: colors.heroText,
-                                    fontSize: 29,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
+                              const AppLogo(size: 52),
                               const SizedBox(width: 12),
                               Text(
                                 'InternGo',
