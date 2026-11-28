@@ -473,7 +473,8 @@ class _RecruiterJobEditorScreenState
     }
     if (_selectedSkills.isEmpty) {
       setState(
-        () => _error = 'Vui lòng chọn ít nhất 1 kỹ năng yêu cầu trước khi đăng tin.',
+        () => _error =
+            'Vui lòng chọn ít nhất 1 kỹ năng yêu cầu trước khi đăng tin.',
       );
       return;
     }
@@ -519,273 +520,390 @@ class _RecruiterJobEditorScreenState
       ),
       body: _loading
           ? const DetailPageSkeleton()
-          : Form(
-              key: _formKey,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: [
-                  if (_job != null)
-                    ListTile(
-                      title: Text(_job!.statusLabel),
-                      subtitle: Text(
-                        _job!.moderationStatus == 'HIDDEN'
-                            ? 'Tin đang bị ẩn'
-                            : 'Trạng thái kiểm duyệt bình thường',
-                      ),
+          : Theme(
+              data: Theme.of(context).copyWith(
+                inputDecorationTheme: InputDecorationTheme(
+                  filled: true,
+                  fillColor: Theme.of(context).colorScheme.surface,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 16,
+                  ),
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  alignLabelWithHint: true,
+                  labelStyle: Theme.of(context).textTheme.bodyMedium,
+                  hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.outlineVariant,
                     ),
-                  if (isReadOnly)
-                    Card(
-                      color: Theme.of(context).colorScheme.errorContainer,
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: ListTile(
-                        leading: Icon(
-                          Icons.lock_outline,
-                          color: Theme.of(context).colorScheme.onErrorContainer,
-                        ),
-                        title: Text(
-                          'Chỉ xem — không thể chỉnh sửa',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onErrorContainer,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                  errorMaxLines: 3,
+                ),
+              ),
+              child: Form(
+                key: _formKey,
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  children: [
+                    if (_job != null)
+                      ListTile(
+                        title: Text(_job!.statusLabel),
                         subtitle: Text(
                           _job!.moderationStatus == 'HIDDEN'
-                              ? 'Tin tuyển dụng đang bị ẩn nên không thể chỉnh sửa hoặc lưu.'
-                              : 'Tin tuyển dụng đang ở trạng thái ${_job!.statusLabel.toLowerCase()}, không thể chỉnh sửa.',
-                          style: TextStyle(
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onErrorContainer,
+                              ? 'Tin đang bị ẩn'
+                              : 'Trạng thái kiểm duyệt bình thường',
+                        ),
+                      ),
+                    if (isReadOnly)
+                      Card(
+                        color: Theme.of(context).colorScheme.errorContainer,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.lock_outline,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onErrorContainer,
                           ),
-                        ),
-                      ),
-                    ),
-                  TextFormField(
-                    controller: _title,
-                    enabled: !isReadOnly,
-                    onChanged: (_) => _hasUnsavedChanges = true,
-                    decoration: const InputDecoration(labelText: 'Tiêu đề'),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Nhập tiêu đề trước khi đăng.'
-                        : null,
-                  ),
-                  _catalogDropdown(
-                    'jobTypes',
-                    _jobType,
-                    'Loại công việc',
-                    isReadOnly
-                        ? null
-                        : (value) => setState(() {
-                            _jobType = value;
-                            _hasUnsavedChanges = true;
-                          }),
-                  ),
-                  _catalogDropdown(
-                    'workModes',
-                    _workMode,
-                    'Hình thức làm việc',
-                    isReadOnly
-                        ? null
-                        : (value) => setState(() {
-                            _workMode = value;
-                            _hasUnsavedChanges = true;
-                          }),
-                  ),
-                  _catalogDropdown(
-                    'educationLevels',
-                    _education,
-                    'Trình độ học vấn (không bắt buộc)',
-                    isReadOnly
-                        ? null
-                        : (value) => setState(() {
-                            _education = value;
-                            _hasUnsavedChanges = true;
-                          }),
-                    nullable: true,
-                  ),
-                  TextFormField(
-                    controller: _location,
-                    enabled: !isReadOnly,
-                    onChanged: (_) => _hasUnsavedChanges = true,
-                    decoration: const InputDecoration(labelText: 'Địa điểm'),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Địa điểm cần có trước khi đăng.'
-                        : null,
-                  ),
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Hạn ứng tuyển'),
-                    subtitle: Text(
-                      _deadline == null ? 'Chưa chọn ngày' : _date(_deadline!),
-                    ),
-                    trailing: const Icon(Icons.calendar_month_outlined),
-                    onTap: isReadOnly ? null : _chooseDeadline,
-                  ),
-                  TextFormField(
-                    controller: _description,
-                    enabled: !isReadOnly,
-                    minLines: 4,
-                    maxLines: 8,
-                    onChanged: (_) => _hasUnsavedChanges = true,
-                    decoration: const InputDecoration(
-                      labelText: 'Mô tả công việc',
-                    ),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Mô tả cần có trước khi đăng.'
-                        : null,
-                  ),
-                  TextFormField(
-                    controller: _requirements,
-                    enabled: !isReadOnly,
-                    minLines: 3,
-                    maxLines: 8,
-                    onChanged: (_) => _hasUnsavedChanges = true,
-                    decoration: const InputDecoration(labelText: 'Yêu cầu'),
-                    validator: (value) => value == null || value.trim().isEmpty
-                        ? 'Yêu cầu cần có trước khi đăng.'
-                        : null,
-                  ),
-                  TextFormField(
-                    controller: _benefits,
-                    enabled: !isReadOnly,
-                    minLines: 2,
-                    maxLines: 5,
-                    onChanged: (_) => _hasUnsavedChanges = true,
-                    decoration: const InputDecoration(
-                      labelText: 'Quyền lợi (không bắt buộc)',
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Kỹ năng yêu cầu',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: _skills
-                        .map((skill) {
-                          final id = skill['id'] as String;
-                          return FilterChip(
-                            label: Text(skill['name'] as String? ?? id),
-                            selected: _selectedSkills.contains(id),
-                            onSelected: isReadOnly
-                                ? null
-                                : (selected) => setState(() {
-                                    if (selected) {
-                                      _selectedSkills.add(id);
-                                    } else {
-                                      _selectedSkills.remove(id);
-                                    }
-                                    _hasUnsavedChanges = true;
-                                  }),
-                          );
-                        })
-                        .toList(growable: false),
-                  ),
-                  if (_skills.isEmpty)
-                    const Text('Danh mục kỹ năng chưa được cấu hình.'),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Câu hỏi sàng lọc (${_screeningQuestions.length}/5)',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      if (!isReadOnly && _screeningQuestions.length < 5)
-                        TextButton.icon(
-                          onPressed: () => setState(
-                            () => _screeningQuestions.add(
-                              _ScreeningDraft(
-                                id: 'q_${DateTime.now().microsecondsSinceEpoch}',
-                              ),
+                          title: Text(
+                            'Chỉ xem — không thể chỉnh sửa',
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
-                          icon: const Icon(Icons.add),
-                          label: const Text('Thêm câu hỏi'),
+                          subtitle: Text(
+                            _job!.moderationStatus == 'HIDDEN'
+                                ? 'Tin tuyển dụng đang bị ẩn nên không thể chỉnh sửa hoặc lưu.'
+                                : 'Tin tuyển dụng đang ở trạng thái ${_job!.statusLabel.toLowerCase()}, không thể chỉnh sửa.',
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onErrorContainer,
+                            ),
+                          ),
                         ),
-                    ],
-                  ),
-                  for (var i = 0; i < _screeningQuestions.length; i++) ...[
-                    const SizedBox(height: 8),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
+                      ),
+                    const _EditorSection(
+                      title: 'Tin tuyển dụng của bạn',
+                      subtitle: 'Điền thông tin bên dưới. Bạn có thể lưu bản nháp trước khi đăng tin.',
+                      icon: Icons.edit_note_outlined,
+                      children: [],
+                    ),
+                    _EditorSection(
+                      title: 'Thông tin cơ bản',
+                      subtitle: 'Vị trí, hình thức và thời gian tuyển dụng',
+                      icon: Icons.work_outline,
+                      children: [
+                        TextFormField(
+                          controller: _title,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          enabled: !isReadOnly,
+                          onChanged: (_) => _hasUnsavedChanges = true,
+                          decoration: const InputDecoration(
+                            labelText: 'Tiêu đề',
+                            hintText: 'VD: Thực tập sinh Flutter',
+                          ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Nhập tiêu đề trước khi đăng.'
+                              : null,
+                        ),
+                        _catalogDropdown(
+                          'jobTypes',
+                          _jobType,
+                          'Loại công việc',
+                          isReadOnly
+                              ? null
+                              : (value) => setState(() {
+                                  _jobType = value;
+                                  _hasUnsavedChanges = true;
+                                }),
+                        ),
+                        _catalogDropdown(
+                          'workModes',
+                          _workMode,
+                          'Hình thức làm việc',
+                          isReadOnly
+                              ? null
+                              : (value) => setState(() {
+                                  _workMode = value;
+                                  _hasUnsavedChanges = true;
+                                }),
+                        ),
+                        _catalogDropdown(
+                          'educationLevels',
+                          _education,
+                          'Trình độ học vấn',
+                          isReadOnly
+                              ? null
+                              : (value) => setState(() {
+                                  _education = value;
+                                  _hasUnsavedChanges = true;
+                                }),
+                          nullable: true,
+                        ),
+                        TextFormField(
+                          controller: _location,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          enabled: !isReadOnly,
+                          onChanged: (_) => _hasUnsavedChanges = true,
+                          decoration: const InputDecoration(
+                            labelText: 'Địa điểm',
+                            hintText: 'VD: Quận 1, TP. Hồ Chí Minh',
+                          ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Địa điểm cần có trước khi đăng.'
+                              : null,
+                        ),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 4,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
+                          ),
+                          leading: const Icon(Icons.calendar_month_outlined),
+                          title: Text(
+                            'Hạn ứng tuyển',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          subtitle: Text(
+                            _deadline == null
+                                ? 'Chưa chọn ngày'
+                                : _date(_deadline!),
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: isReadOnly ? null : _chooseDeadline,
+                        ),
+                      ],
+                    ),
+                    _EditorSection(
+                      title: 'Nội dung tuyển dụng',
+                      subtitle:
+                          'Giúp ứng viên hiểu công việc và kỳ vọng của bạn',
+                      icon: Icons.description_outlined,
+                      children: [
+                        TextFormField(
+                          controller: _description,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          enabled: !isReadOnly,
+                          minLines: 4,
+                          maxLines: 8,
+                          onChanged: (_) => _hasUnsavedChanges = true,
+                          decoration: const InputDecoration(
+                            labelText: 'Mô tả công việc',
+                          ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Mô tả cần có trước khi đăng.'
+                              : null,
+                        ),
+                        TextFormField(
+                          controller: _requirements,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          enabled: !isReadOnly,
+                          minLines: 3,
+                          maxLines: 8,
+                          onChanged: (_) => _hasUnsavedChanges = true,
+                          decoration: const InputDecoration(
+                            labelText: 'Yêu cầu',
+                          ),
+                          validator: (value) =>
+                              value == null || value.trim().isEmpty
+                              ? 'Yêu cầu cần có trước khi đăng.'
+                              : null,
+                        ),
+                        TextFormField(
+                          controller: _benefits,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          enabled: !isReadOnly,
+                          minLines: 2,
+                          maxLines: 5,
+                          onChanged: (_) => _hasUnsavedChanges = true,
+                          decoration: const InputDecoration(
+                            labelText: 'Quyền lợi',
+                            helperText: 'Không bắt buộc',
+                          ),
+                        ),
+                      ],
+                    ),
+                    _EditorSection(
+                      title: 'Kỹ năng yêu cầu',
+                      subtitle: 'Chạm để chọn các kỹ năng phù hợp với vị trí',
+                      icon: Icons.psychology_outlined,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: _skills
+                              .map((skill) {
+                                final id = skill['id'] as String;
+                                return FilterChip(
+                                  label: Text(skill['name'] as String? ?? id),
+                                  selected: _selectedSkills.contains(id),
+                                  onSelected: isReadOnly
+                                      ? null
+                                      : (selected) => setState(() {
+                                          if (selected) {
+                                            _selectedSkills.add(id);
+                                          } else {
+                                            _selectedSkills.remove(id);
+                                          }
+                                          _hasUnsavedChanges = true;
+                                        }),
+                                );
+                              })
+                              .toList(growable: false),
+                        ),
+                        if (_skills.isEmpty)
+                          const Text('Danh mục kỹ năng chưa được cấu hình.'),
+                      ],
+                    ),
+                    _EditorSection(
+                      title: 'Câu hỏi sàng lọc',
+                      subtitle: 'Tối đa 5 câu hỏi để tìm hiểu thêm về ứng viên',
+                      icon: Icons.quiz_outlined,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            TextFormField(
-                              controller: _screeningQuestions[i].controller,
-                              enabled: !isReadOnly,
-                              decoration: InputDecoration(
-                                labelText: 'Câu hỏi ${i + 1}',
-                                hintText:
-                                    'VD: Bạn có thể thực tập tối thiểu mấy buổi/tuần?',
-                              ),
+                            Text(
+                              '${_screeningQuestions.length}/5 câu hỏi',
+                              style: Theme.of(context).textTheme.labelLarge,
                             ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: CheckboxListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    value: _screeningQuestions[i].required,
-                                    onChanged: isReadOnly
-                                        ? null
-                                        : (v) => setState(
-                                            () => _screeningQuestions[i]
-                                                    .required =
-                                                v ?? false,
-                                          ),
-                                    title: const Text('Bắt buộc trả lời'),
-                                    controlAffinity:
-                                        ListTileControlAffinity.leading,
+                            if (!isReadOnly && _screeningQuestions.length < 5)
+                              TextButton.icon(
+                                onPressed: () => setState(
+                                  () => _screeningQuestions.add(
+                                    _ScreeningDraft(
+                                      id: 'q_${DateTime.now().microsecondsSinceEpoch}',
+                                    ),
                                   ),
                                 ),
-                                if (!isReadOnly)
-                                  IconButton(
-                                    icon: const Icon(Icons.delete_outline),
-                                    onPressed: () {
-                                      setState(() {
-                                        final removed =
-                                            _screeningQuestions.removeAt(i);
-                                        removed.controller.dispose();
-                                      });
-                                    },
-                                  ),
-                              ],
-                            ),
+                                icon: const Icon(Icons.add),
+                                label: const Text('Thêm câu hỏi'),
+                              ),
                           ],
                         ),
-                      ),
+                        for (
+                          var i = 0;
+                          i < _screeningQuestions.length;
+                          i++
+                        ) ...[
+                          const SizedBox(height: 8),
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                children: [
+                                  TextFormField(
+                                    controller:
+                                        _screeningQuestions[i].controller,
+                                    enabled: !isReadOnly,
+                                    decoration: InputDecoration(
+                                      labelText: 'Câu hỏi ${i + 1}',
+                                      hintText: 'VD: Bạn có thể thực tập tối thiểu mấy buổi/tuần?',
+                                    ),
+                                  ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: CheckboxListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          value:
+                                              _screeningQuestions[i].required,
+                                          onChanged: isReadOnly
+                                              ? null
+                                              : (v) => setState(
+                                                  () =>
+                                                      _screeningQuestions[i]
+                                                              .required =
+                                                          v ?? false,
+                                                ),
+                                          title: const Text('Bắt buộc trả lời'),
+                                          controlAffinity:
+                                              ListTileControlAffinity.leading,
+                                        ),
+                                      ),
+                                      if (!isReadOnly)
+                                        IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                          ),
+                                          onPressed: () {
+                                            setState(() {
+                                              final removed =
+                                                  _screeningQuestions.removeAt(
+                                                    i,
+                                                  );
+                                              removed.controller.dispose();
+                                            });
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: Text(
+                          _error!,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
                         ),
                       ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: (isReadOnly || _saving) ? null : _save,
+                      icon: const Icon(Icons.save_outlined),
+                      label: Text(_saving ? 'Đang lưu…' : 'Lưu bản nháp'),
                     ),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                    onPressed: (isReadOnly || _saving) ? null : _save,
-                    icon: const Icon(Icons.save_outlined),
-                    label: Text(_saving ? 'Đang lưu…' : 'Lưu bản nháp'),
-                  ),
-                  if (canPublish)
-                    OutlinedButton.icon(
-                      onPressed: _saving ? null : _publish,
-                      icon: const Icon(Icons.publish_outlined),
-                      label: const Text('Đăng tin'),
-                    ),
-                ],
+                    if (canPublish) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _saving ? null : _publish,
+                        icon: const Icon(Icons.publish_outlined),
+                        label: const Text('Đăng tin'),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
     );
@@ -807,7 +925,13 @@ class _RecruiterJobEditorScreenState
     if (options.isEmpty) return const SizedBox.shrink();
     return DropdownButtonFormField<String?>(
       initialValue: value,
-      decoration: InputDecoration(labelText: label),
+      isExpanded: true,
+      style: Theme.of(context).textTheme.bodyMedium,
+      decoration: InputDecoration(
+        labelText: label,
+        helperText: nullable ? 'Không bắt buộc' : null,
+        hintText: 'Chọn ${label.toLowerCase()}',
+      ),
       validator: nullable
           ? null
           : (selected) => selected == null || selected.trim().isEmpty
@@ -827,6 +951,80 @@ class _RecruiterJobEditorScreenState
         ),
       ],
       onChanged: onChanged,
+    );
+  }
+}
+
+class _EditorSection extends StatelessWidget {
+  const _EditorSection({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.children,
+  });
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: children.isEmpty
+            ? scheme.primaryContainer.withValues(alpha: 0.45)
+            : scheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 16,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: scheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, size: 22, color: scheme.primary),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            ...children,
+          ],
+        ),
+      ),
     );
   }
 }
