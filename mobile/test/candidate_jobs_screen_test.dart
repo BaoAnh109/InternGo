@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:interngo_mobile/core/config/build_environment.dart';
+import 'package:interngo_mobile/features/auth/auth_models.dart';
 import 'package:interngo_mobile/features/auth/auth_providers.dart';
 import 'package:interngo_mobile/features/jobs/candidate_jobs_screen.dart';
 import 'package:interngo_mobile/features/jobs/job_models.dart';
@@ -10,6 +11,32 @@ import 'package:interngo_mobile/features/jobs/jobs_providers.dart';
 import 'package:interngo_mobile/features/jobs/jobs_repository.dart';
 
 class _FakeJobsRepository extends Fake implements JobsRepository {
+  final _alerts = <Map<String, dynamic>>[];
+  bool failNextAlert = false;
+
+  @override
+  Future<List<Map<String, dynamic>>> jobAlerts({required String token}) async =>
+      [..._alerts];
+
+  @override
+  Future<Map<String, dynamic>> createJobAlert({
+    required String token,
+    String? keyword,
+    String? industryKey,
+    String? location,
+    String? workModeKey,
+    String? jobTypeKey,
+    int? salaryMin,
+  }) async {
+    if (failNextAlert) {
+      failNextAlert = false;
+      throw StateError('Save failed');
+    }
+    final alert = <String, dynamic>{'id': 'alert-1', 'keyword': keyword};
+    _alerts.add(alert);
+    return alert;
+  }
+
   @override
   Future<Map<String, dynamic>> publicBrowseCatalogs() async => {
     'industries': <Map<String, dynamic>>[],
@@ -28,15 +55,72 @@ class _FakeJobsRepository extends Fake implements JobsRepository {
     num? salaryMin,
     String sort = 'newest',
     int page = 1,
-  }) async => const JobPageModel(
-    items: [],
-    page: 1,
-    pageSize: 20,
-    total: 0,
-  );
+  }) async => const JobPageModel(items: [], page: 1, pageSize: 20, total: 0);
+}
+
+class _FakeFirebaseUser extends Fake implements firebase.User {
+  @override
+  Future<String?> getIdToken([bool forceRefresh = false]) async => 'test-token';
 }
 
 void main() {
+  testWidgets(
+    'shows save failure and confirmation inside the job alert sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = _FakeJobsRepository()..failNextAlert = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            jobsRepositoryProvider.overrideWithValue(repository),
+            firebaseUserProvider.overrideWith(
+              (ref) => Stream<firebase.User?>.value(_FakeFirebaseUser()),
+            ),
+            authSessionProvider.overrideWith(
+              (ref) async => const AccountSession(
+                id: 'candidate-1',
+                email: 'candidate@example.test',
+                displayName: 'Candidate',
+                role: UserRole.candidate,
+                status: AccountStatus.active,
+                permissions: {},
+              ),
+            ),
+          ],
+          child: const MaterialApp(home: CandidateJobsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final alerts = find.byTooltip('Thông báo việc làm');
+      await tester.ensureVisible(alerts);
+      await tester.tap(alerts);
+      await tester.pumpAndSettle();
+
+      final save = find.text('Lưu thông báo');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Không thể lưu thông báo việc làm'),
+        findsOneWidget,
+      );
+
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Đã lưu thông báo việc làm.'), findsOneWidget);
+      expect(find.text('Chưa có thông báo nào được lưu.'), findsNothing);
+      expect(find.text('Thông báo việc làm mới'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Đã lưu'))
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
   testWidgets('keeps the Candidate discovery title readable at 390dp', (
     tester,
   ) async {
