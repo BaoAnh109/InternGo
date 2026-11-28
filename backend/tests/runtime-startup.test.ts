@@ -25,8 +25,15 @@ describe('compiled API runtime', () => {
     const api = spawn(process.execPath, ['dist/server.js'], {
       cwd: process.cwd(),
       env: {
-        ...process.env,
-        NODE_ENV: 'development',
+        // Keep only OS/toolchain variables. This smoke test must not inherit
+        // deployment credentials, integrations, or the developer's root .env.
+        ...Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+          ['path', 'systemroot', 'windir', 'temp', 'tmp', 'home', 'userprofile'].includes(key.toLowerCase()),
+        )),
+        NODE_ENV: 'test',
+        APP_STAGE: 'local',
+        RUN_SCHEDULER: 'false',
+        STORAGE_PROVIDER: 'firebase',
         PORT: String(port),
         LOG_LEVEL: 'silent',
         DATABASE_URL: '',
@@ -38,7 +45,8 @@ describe('compiled API runtime', () => {
     api.stderr.on('data', (chunk: string) => { stderr += chunk; });
 
     try {
-      const deadline = Date.now() + 10_000;
+      // Native module imports can be slower on a cold Windows filesystem.
+      const deadline = Date.now() + 30_000;
       let lastError: unknown;
       while (Date.now() < deadline) {
         if (api.exitCode !== null) {
@@ -46,7 +54,7 @@ describe('compiled API runtime', () => {
         }
         try {
           const response = await fetch(`http://127.0.0.1:${port}/api/health`, {
-            signal: AbortSignal.timeout(200),
+            signal: AbortSignal.timeout(1_000),
           });
           expect(response.status).toBe(200);
           await expect(response.json()).resolves.toEqual({ status: 'ok' });
@@ -66,5 +74,5 @@ describe('compiled API runtime', () => {
         ]);
       }
     }
-  }, 12_000);
+  }, 35_000);
 });
