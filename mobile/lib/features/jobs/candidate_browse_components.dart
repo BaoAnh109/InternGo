@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/theme.dart';
+import '../../core/widgets/app_logo.dart';
 
 class JobBrowseOption {
   const JobBrowseOption({required this.key, required this.label});
@@ -75,24 +76,7 @@ class JobBrowseHeader extends StatelessWidget {
           children: [
             Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: colors.heroChipBg,
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(color: colors.heroChipBorder),
-                  ),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'I',
-                    style: TextStyle(
-                      color: colors.heroText,
-                      fontSize: 23,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                const AppLogo(size: 40),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
