@@ -54,6 +54,8 @@ async function main(): Promise<void> {
     prisma,
     identityVerifier: firebase,
     catalogs: config.catalogs,
+    objectStore,
+    cvMaxBytes: config.cvMaxBytes,
   }));
   apiRouter.use(createFilesRouter({
     prisma,

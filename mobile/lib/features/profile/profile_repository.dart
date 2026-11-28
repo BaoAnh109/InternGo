@@ -95,7 +95,7 @@ class ProfileRepository {
     idToken: token,
     body: {
       if (rawText != null && rawText.trim().isNotEmpty)
-        'rawText': rawText.trim(),
+        'text': rawText.trim(),
     },
   );
 }

@@ -6,14 +6,20 @@ import { FilePurpose } from '../generated/prisma/enums.js';
 import { allowRoles, createAccountMiddleware, createIdentityMiddleware } from '../auth/identity-middleware.js';
 import type { FirebaseTokenVerifier } from '../auth/types.js';
 import { HttpError } from '../shared/http-error.js';
+import type { PrivateObjectStore } from '../files/private-object-store.js';
+import { cvTextLimit, readCvText, suggestCvFields } from './cv-suggestions.js';
 
 const nullableText = (max: number) => z.string().trim().max(max).nullable().optional();
 const dateValue = z.iso.date().nullable().optional();
 
 const ProfilePatch = z.object({
   fullName: z.string().trim().min(1).max(160).optional(),
-  phone: z.string().trim().max(40).optional(),
-  email: z.string().trim().toLowerCase().pipe(z.email()).optional(),
+  phone: z.string().trim().max(40).refine((value) => {
+    if (value === '') return true;
+    const digits = value.replace(/[ .()-]/g, '');
+    return /^\+?\d{7,15}$/.test(digits);
+  }, { message: 'Phone number must contain 7 to 15 digits.' }).optional(),
+  email: z.string().trim().max(320).toLowerCase().pipe(z.email()).optional(),
   introduction: nullableText(10_000),
   desiredLocation: nullableText(160),
   desiredIndustryKey: nullableText(100),
@@ -155,6 +161,8 @@ export function createProfileRouter(options: {
   prisma: PrismaClient | undefined;
   identityVerifier: FirebaseTokenVerifier | undefined;
   catalogs: ConfiguredCatalogs;
+  objectStore?: PrivateObjectStore | undefined;
+  cvMaxBytes?: number;
 }): Router {
   const router = Router();
   const identity = createIdentityMiddleware(options.identityVerifier);
@@ -307,39 +315,34 @@ export function createProfileRouter(options: {
 
   router.post('/v1/candidate/profile/cv-parse', identity, account, candidate, async (request, response) => {
     if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The profile database is not configured.');
-    const input = z.object({
-      text: z.string().max(50_000).optional(),
-    }).strict().parse(request.body ?? {});
-
-    const userId = requireCandidateUserId(request);
-    const profile = await options.prisma.candidateProfile.findUnique({
-      where: { userId },
-      select: { introduction: true, phone: true, contactEmail: true, primaryCvFile: { select: { objectPath: true } } },
-    });
-    const sourceText = [
-      input.text ?? '',
-      profile?.introduction ?? '',
-      profile?.primaryCvFile?.objectPath ?? '',
-    ].join('\n');
-
-    const phoneMatch = /(?:0|\+84)[0-9\s.-]{8,13}/.exec(sourceText);
-    const emailMatch = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.exec(sourceText);
+    const input = z.object({ text: z.string().trim().min(1).max(cvTextLimit).optional() })
+      .strict().parse(request.body ?? {});
+    let sourceText = input.text;
+    if (sourceText === undefined) {
+      const userId = requireCandidateUserId(request);
+      const profile = await options.prisma.candidateProfile.findUnique({
+        where: { userId },
+        select: {
+          primaryCvFile: { select: { objectPath: true, ownerUserId: true, purpose: true, mediaType: true } },
+        },
+      });
+      const file = profile?.primaryCvFile;
+      if (!file || file.ownerUserId !== userId || file.purpose !== FilePurpose.CANDIDATE_CV || file.mediaType !== 'application/pdf') {
+        throw new HttpError(422, 'CV_TEXT_UNAVAILABLE', 'A primary CV PDF is required.');
+      }
+      if (!options.objectStore || options.cvMaxBytes === undefined) {
+        throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'Private file storage is not configured.');
+      }
+      sourceText = await readCvText(options.objectStore, file.objectPath, options.cvMaxBytes);
+      if (!sourceText) throw new HttpError(422, 'CV_TEXT_UNAVAILABLE', 'No text was found in the CV.');
+    }
     const catalogSkills = await options.prisma.skill.findMany({
       select: { id: true, name: true, normalizedName: true },
-      take: 200,
+      orderBy: { normalizedName: 'asc' },
     });
-    const lowerText = sourceText.toLowerCase();
-    const matchedSkills = catalogSkills
-      .filter((skill) => lowerText.includes(skill.name.toLowerCase()) || lowerText.includes(skill.normalizedName.toLowerCase()))
-      .map(({ id, name }) => ({ id, name }));
-
     response.json({
       success: true,
-      data: {
-        suggestedPhone: phoneMatch ? phoneMatch[0].replace(/[\s.-]/g, '') : null,
-        suggestedEmail: emailMatch ? emailMatch[0].toLowerCase() : null,
-        suggestedSkills: matchedSkills,
-      },
+      data: suggestCvFields(sourceText, catalogSkills),
       requestId: requestId(response),
     });
   });
