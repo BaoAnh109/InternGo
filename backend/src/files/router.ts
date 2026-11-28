@@ -220,6 +220,36 @@ export function createFilesRouter(options: {
     }
   });
 
+  router.get('/v1/public/files/:fileId', async (request, response, next) => {
+    if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The file database is not configured.');
+    if (!options.objectStore) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'Private file storage is not configured.');
+    const fileId = z.uuid().parse(request.params.fileId);
+    const file = await options.prisma.storedFile.findUnique({ where: { id: fileId } });
+    if (!file) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The file was not found.');
+    if (file.purpose !== FilePurpose.COMPANY_LOGO && file.purpose !== FilePurpose.COMPANY_COVER) {
+      throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The file was not found.');
+    }
+    const relationField = file.purpose === FilePurpose.COMPANY_LOGO ? 'logoFileId' : 'coverFileId';
+    const company = await options.prisma.company.findFirst({
+      where: {
+        [relationField]: fileId,
+        jobs: { some: publicJobWhere((options.now ?? (() => new Date()))(), options.catalogs) },
+      },
+      select: { id: true },
+    });
+    if (!company) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The file was not found.');
+    response.setHeader('Content-Type', file.mediaType);
+    response.setHeader('Content-Length', file.byteSize.toString());
+    response.setHeader('Cache-Control', 'public, max-age=300');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    const stream = options.objectStore.openReadStream(file.objectPath);
+    stream.on('error', (error: unknown) => {
+      if (response.headersSent) response.destroy(error instanceof Error ? error : undefined);
+      else next(new HttpError(503, 'DEPENDENCY_UNAVAILABLE', 'Private file storage could not read the file.'));
+    });
+    stream.pipe(response);
+  });
+
   router.get('/v1/files/:fileId', identity, account, allowRoles('CANDIDATE', 'RECRUITER', 'ADMIN'), async (request, response, next) => {
     if (!options.prisma) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'The file database is not configured.');
     if (!options.objectStore) throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'Private file storage is not configured.');
@@ -231,16 +261,58 @@ export function createFilesRouter(options: {
     let applicationId: string | undefined;
     let reportId: string | undefined;
 
-    if (file.purpose === FilePurpose.CANDIDATE_CV || file.purpose === FilePurpose.AVATAR) {
+    if (file.purpose === FilePurpose.CANDIDATE_CV) {
       if (user.role === 'CANDIDATE') {
         const profile = await options.prisma.candidateProfile.findFirst({
           where: {
             userId: user.id,
-            ...(file.purpose === FilePurpose.CANDIDATE_CV ? { primaryCvFileId: fileId } : { avatarFileId: fileId }),
+            primaryCvFileId: fileId,
           },
           select: { userId: true },
         });
         allowed = Boolean(profile);
+      }
+    } else if (file.purpose === FilePurpose.AVATAR) {
+      if (user.role === 'CANDIDATE') {
+        const profile = await options.prisma.candidateProfile.findFirst({
+          where: { userId: user.id, avatarFileId: fileId },
+          select: { userId: true },
+        });
+        allowed = Boolean(profile);
+      } else if (user.role === 'RECRUITER') {
+        const profile = await options.prisma.candidateProfile.findFirst({
+          where: {
+            avatarFileId: fileId,
+            OR: [
+              { isOpenToWork: true },
+              {
+                user: {
+                  is: {
+                    applications: {
+                      some: {
+                        job: {
+                          is: {
+                            company: {
+                              is: {
+                                recruiters: {
+                                  some: { recruiterUserId: user.id, endedAt: null },
+                                },
+                              },
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+          select: { userId: true },
+        });
+        allowed = Boolean(profile);
+      } else if (user.role === 'ADMIN') {
+        allowed = true;
       }
     } else if (file.purpose === FilePurpose.COMPANY_LOGO || file.purpose === FilePurpose.COMPANY_COVER) {
       const relationField = file.purpose === FilePurpose.COMPANY_LOGO ? 'logoFileId' : 'coverFileId';
@@ -256,6 +328,8 @@ export function createFilesRouter(options: {
           select: { id: true },
         });
         allowed = Boolean(company);
+      } else if (user.role === 'ADMIN') {
+        allowed = true;
       }
     } else if (file.purpose === FilePurpose.APPLICATION_SNAPSHOT) {
       const snapshot = await options.prisma.applicationSnapshot.findUnique({
@@ -289,7 +363,7 @@ export function createFilesRouter(options: {
     }
 
     if (!allowed) throw new HttpError(404, 'RESOURCE_NOT_FOUND', 'The file was not found.');
-    if (user.role === 'ADMIN') {
+    if (user.role === 'ADMIN' && (reportId || applicationId)) {
       const reason = adminReason(request);
       await options.prisma.auditLog.create({
         data: {

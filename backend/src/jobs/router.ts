@@ -350,38 +350,48 @@ export function createJobsRouter(options: {
     if (preferredLocation && !options.recommendationLocationMatchMode) {
       throw new HttpError(503, 'SERVICE_NOT_CONFIGURED', 'Recommendation location matching is not configured.', { openItem: 'BIZ-09' });
     }
-    const locationWhere = preferredLocation
-      ? options.recommendationLocationMatchMode === 'EXACT'
-        ? { equals: preferredLocation, mode: 'insensitive' as const }
-        : { contains: preferredLocation, mode: 'insensitive' as const }
-      : undefined;
     const where: Prisma.JobWhereInput = {
       AND: [
         publicJobWhere(now(), options.catalogs),
         { skills: { some: { skillId: { in: skillIds } } } },
         { applications: { none: { candidateUserId: userId } } },
-        ...(profile?.desiredIndustryKey ? [{ company: { is: { industryKey: profile.desiredIndustryKey } } }] : []),
-        ...(profile?.desiredEducationKey ? [{ educationRequirementKey: profile.desiredEducationKey }] : []),
-        ...(profile?.desiredJobTypeKey ? [{ jobTypeKey: profile.desiredJobTypeKey }] : []),
-        ...(locationWhere ? [{ location: locationWhere }] : []),
       ],
     };
-    const [jobs, total] = await Promise.all([
-      options.prisma.job.findMany({
-        where,
-        include: JobInclude,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (query.page - 1) * query.pageSize,
-        take: query.pageSize,
-      }),
-      options.prisma.job.count({ where }),
-    ]);
+    const matchedJobs = await options.prisma.job.findMany({
+      where,
+      include: JobInclude,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+    const matchesLocation = (jobLocation: string | null | undefined) => {
+      if (!preferredLocation || !jobLocation) return false;
+      const a = jobLocation.trim().toLowerCase();
+      const b = preferredLocation.toLowerCase();
+      return options.recommendationLocationMatchMode === 'EXACT' ? a === b : a.includes(b);
+    };
+    const scoreFor = (job: JobWithDetails) => {
+      let score = job.skills.filter(({ skillId }) => skillIds.includes(skillId)).length * 3;
+      if (profile?.desiredIndustryKey && job.company.industryKey === profile.desiredIndustryKey) score += 2;
+      if (profile?.desiredEducationKey && job.educationRequirementKey === profile.desiredEducationKey) score += 1;
+      if (profile?.desiredJobTypeKey && job.jobTypeKey === profile.desiredJobTypeKey) score += 1;
+      if (matchesLocation(job.location)) score += 2;
+      return score;
+    };
+    const sortedJobs = [...matchedJobs].sort((a, b) => scoreFor(b) - scoreFor(a));
+    const total = sortedJobs.length;
+    const start = (query.page - 1) * query.pageSize;
+    const jobs = sortedJobs.slice(start, start + query.pageSize);
     const reasonsFor = (job: JobWithDetails) => [
       ...job.skills.filter(({ skillId }) => skillIds.includes(skillId)).map(({ skill }) => `Kỹ năng phù hợp: ${skill.name}`),
-      ...(profile?.desiredIndustryKey ? [`Ngành nghề phù hợp: ${options.catalogs.industries.find(({ key }) => key === profile.desiredIndustryKey)?.label ?? profile.desiredIndustryKey}`] : []),
-      ...(profile?.desiredEducationKey ? [`Trình độ phù hợp: ${options.catalogs.educationLevels.find(({ key }) => key === profile.desiredEducationKey)?.label ?? profile.desiredEducationKey}`] : []),
-      ...(profile?.desiredJobTypeKey ? [`Loại công việc phù hợp: ${options.catalogs.jobTypes.find(({ key }) => key === profile.desiredJobTypeKey)?.label ?? profile.desiredJobTypeKey}`] : []),
-      ...(preferredLocation ? [`Địa điểm phù hợp: ${job.location}`] : []),
+      ...(profile?.desiredIndustryKey && job.company.industryKey === profile.desiredIndustryKey
+        ? [`Ngành nghề phù hợp: ${options.catalogs.industries.find(({ key }) => key === profile.desiredIndustryKey)?.label ?? profile.desiredIndustryKey}`]
+        : []),
+      ...(profile?.desiredEducationKey && job.educationRequirementKey === profile.desiredEducationKey
+        ? [`Trình độ phù hợp: ${options.catalogs.educationLevels.find(({ key }) => key === profile.desiredEducationKey)?.label ?? profile.desiredEducationKey}`]
+        : []),
+      ...(profile?.desiredJobTypeKey && job.jobTypeKey === profile.desiredJobTypeKey
+        ? [`Loại công việc phù hợp: ${options.catalogs.jobTypes.find(({ key }) => key === profile.desiredJobTypeKey)?.label ?? profile.desiredJobTypeKey}`]
+        : []),
+      ...(matchesLocation(job.location) ? [`Địa điểm phù hợp: ${job.location}`] : []),
     ];
     response.json({
       success: true,

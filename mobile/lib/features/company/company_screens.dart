@@ -119,8 +119,12 @@ class _CompanyManagementScreenState
   String? _normalizeWebsite(String raw) {
     final trimmed = raw.trim();
     if (trimmed.isEmpty) return null;
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
-      return trimmed;
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('http://')) {
+      return 'http://${trimmed.substring(7)}';
+    }
+    if (lower.startsWith('https://')) {
+      return 'https://${trimmed.substring(8)}';
     }
     return 'https://$trimmed';
   }
@@ -128,6 +132,9 @@ class _CompanyManagementScreenState
   String? _websiteValidator(String? value) {
     final normalized = _normalizeWebsite(value ?? '');
     if (normalized == null) return null;
+    if (normalized.contains(RegExp(r'\s'))) {
+      return 'Website không được chứa khoảng trắng.';
+    }
     final uri = Uri.tryParse(normalized);
     if (uri == null ||
         !uri.hasAuthority ||
@@ -411,6 +418,7 @@ class _CompanyManagementScreenState
                             ),
                             validator: _required,
                           ),
+                          const SizedBox(height: 12),
                           DropdownButtonFormField<String?>(
                             initialValue: _industry,
                             isDense: false,
@@ -440,6 +448,7 @@ class _CompanyManagementScreenState
                                 ? null
                                 : (value) => setState(() => _industry = value),
                           ),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _description,
                             minLines: 3,
@@ -449,6 +458,7 @@ class _CompanyManagementScreenState
                             ),
                             validator: _required,
                           ),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _address,
                             decoration: const InputDecoration(
@@ -456,6 +466,7 @@ class _CompanyManagementScreenState
                             ),
                             validator: _required,
                           ),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _email,
                             keyboardType: TextInputType.emailAddress,
@@ -464,6 +475,7 @@ class _CompanyManagementScreenState
                             ),
                             validator: _emailValidator,
                           ),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _phone,
                             keyboardType: TextInputType.phone,
@@ -472,6 +484,7 @@ class _CompanyManagementScreenState
                             ),
                             validator: _required,
                           ),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _website,
                             keyboardType: TextInputType.url,
@@ -481,6 +494,7 @@ class _CompanyManagementScreenState
                             ),
                             validator: _websiteValidator,
                           ),
+                          const SizedBox(height: 12),
                           TextFormField(
                             controller: _taxCode,
                             decoration: const InputDecoration(

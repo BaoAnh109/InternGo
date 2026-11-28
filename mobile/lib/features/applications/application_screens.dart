@@ -135,7 +135,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Đã gửi hồ sơ ứng tuyển.')));
-      context.go('/candidate/applications/${application['id']}');
+      context.pushReplacement('/candidate/applications/${application['id']}');
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = _message(error));
@@ -166,6 +166,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
                 'Hồ sơ sẽ được lưu cùng đơn ứng tuyển.',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+              const SizedBox(height: 8),
               RadioGroup<String>(
                 groupValue: _documentSource,
                 onChanged: (value) => setState(() => _documentSource = value!),
@@ -204,9 +205,10 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
                       labelText: q.required ? '${q.question} *' : q.question,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                 ],
               ],
+              const SizedBox(height: 4),
               CheckboxListTile(
                 value: _shareConsent,
                 onChanged: (value) =>
@@ -228,6 +230,7 @@ class _ApplyToJobScreenState extends ConsumerState<ApplyToJobScreen> {
                     : const Icon(Icons.send_outlined),
                 label: Text(_submitting ? 'Đang gửi…' : 'Gửi hồ sơ'),
               ),
+              const SizedBox(height: 8),
               TextButton(
                 onPressed: () => context.push('/candidate/profile'),
                 child: const Text('Kiểm tra hồ sơ ứng viên'),
@@ -277,6 +280,9 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      leading: Navigator.of(context).canPop() || widget.role != UserRole.candidate
+          ? null
+          : BackButton(onPressed: () => context.go('/candidate')),
       title: Text(
         widget.role == UserRole.candidate
             ? 'Đơn ứng tuyển của tôi'
@@ -552,7 +558,18 @@ class _ApplicationDetailScreenState
     final canSchedule =
         isRecruiter && (status == 'REVIEWING' || status == 'INTERVIEW');
     return Scaffold(
-      appBar: AppBar(title: const Text('Đơn ứng tuyển')),
+      appBar: AppBar(
+        leading: Navigator.of(context).canPop()
+            ? null
+            : BackButton(
+                onPressed: () => context.go(
+                  widget.role == UserRole.candidate
+                      ? '/candidate/applications'
+                      : '/recruiter/applications',
+                ),
+              ),
+        title: const Text('Đơn ứng tuyển'),
+      ),
       body: _loading
           ? const DetailPageSkeleton()
           : _error != null
@@ -789,11 +806,15 @@ Future<(String, String?)?> _reasonDialog(
           children: [
             DropdownButtonFormField<String>(
               initialValue: code,
+              isExpanded: true,
               items: codes.entries
                   .map(
                     (entry) => DropdownMenuItem(
                       value: entry.key,
-                      child: Text(entry.value),
+                      child: Text(
+                        entry.value,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   )
                   .toList(growable: false),

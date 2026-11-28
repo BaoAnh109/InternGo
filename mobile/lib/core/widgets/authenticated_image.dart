@@ -15,6 +15,7 @@ class AuthenticatedImage extends ConsumerStatefulWidget {
     this.height,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.allowPublicFallback = false,
     super.key,
   });
 
@@ -24,6 +25,7 @@ class AuthenticatedImage extends ConsumerStatefulWidget {
   final double? height;
   final BoxFit fit;
   final BorderRadius? borderRadius;
+  final bool allowPublicFallback;
 
   @override
   ConsumerState<AuthenticatedImage> createState() => _AuthenticatedImageState();
@@ -58,9 +60,14 @@ class _AuthenticatedImageState extends ConsumerState<AuthenticatedImage> {
   Future<Uint8List?> _fetchBytes(String fileId) async {
     try {
       final token = await ref.read(firebaseIdTokenProvider.future);
-      if (token == null || token.isEmpty) return null;
       final api = ref.read(apiClientProvider);
-      return await api.getBytes('v1/files/$fileId', idToken: token);
+      if (token != null && token.isNotEmpty) {
+        return await api.getBytes('v1/files/$fileId', idToken: token);
+      }
+      if (widget.allowPublicFallback) {
+        return await api.getBytes('v1/public/files/$fileId', idToken: null);
+      }
+      return null;
     } catch (_) {
       return null;
     }

@@ -8,9 +8,11 @@ import '../../core/config/build_environment.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_motion.dart';
 import '../../core/widgets/app_skeletons.dart';
+import '../../core/widgets/authenticated_image.dart';
 import '../auth/auth_providers.dart';
 import '../auth/auth_models.dart';
 import '../notifications/notification_bell_button.dart';
+import '../profile/profile_providers.dart';
 import 'candidate_browse_components.dart';
 import 'job_models.dart';
 import 'jobs_providers.dart';
@@ -92,11 +94,73 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
         salaryMin: _salaryMin,
         sort: _sort,
       ),
-      _JobTab.recommended => repository.recommendations(token: token!),
+      _JobTab.recommended => _loadRecommendedWithSkillFallback(
+        repository: repository,
+        token: token!,
+      ),
       _JobTab.saved => repository.saved(token: token!),
     };
     _cachedPages[tab] = page;
     return page;
+  }
+
+  Future<JobPageModel> _loadRecommendedWithSkillFallback({
+    required JobsRepository repository,
+    required String token,
+  }) async {
+    final serverPage = await repository.recommendations(token: token);
+    if (serverPage.items.isNotEmpty) return serverPage;
+    try {
+      final profile = await ref
+          .read(profileRepositoryProvider)
+          .profile(token: token);
+      final skillNames = (profile['skills'] as List? ?? const [])
+          .whereType<Map>()
+          .map((s) => (s['name'] as String? ?? '').trim())
+          .where((name) => name.isNotEmpty)
+          .map((name) => name.toLowerCase())
+          .toSet();
+      if (skillNames.isEmpty) return serverPage;
+      final browsePage = await repository.browse(token: token);
+      final desiredLocation =
+          (profile['desiredLocation'] as String? ?? '').trim().toLowerCase();
+      final desiredJobType = (profile['desiredJobTypeKey'] as String? ?? '')
+          .trim();
+      final scored = <({JobCardModel job, int score})>[];
+      for (final job in browsePage.items) {
+        final matchedSkills = job.skills
+            .where((s) => skillNames.contains(s.trim().toLowerCase()))
+            .toList(growable: false);
+        if (matchedSkills.isEmpty) continue;
+        final reasons = <String>[
+          ...matchedSkills.map((s) => 'Kỹ năng phù hợp: $s'),
+        ];
+        var score = matchedSkills.length * 3;
+        if (desiredJobType.isNotEmpty && job.jobTypeKey == desiredJobType) {
+          score += 1;
+          reasons.add('Loại công việc phù hợp');
+        }
+        if (desiredLocation.isNotEmpty &&
+            (job.location ?? '').toLowerCase().contains(desiredLocation)) {
+          score += 2;
+          reasons.add('Địa điểm phù hợp: ${job.location}');
+        }
+        scored.add((
+          job: job.copyWith(matchReasons: reasons),
+          score: score,
+        ));
+      }
+      scored.sort((a, b) => b.score.compareTo(a.score));
+      final items = scored.map((e) => e.job).toList(growable: false);
+      return JobPageModel(
+        items: items,
+        page: 1,
+        pageSize: browsePage.pageSize,
+        total: items.length,
+      );
+    } catch (_) {
+      return serverPage;
+    }
   }
 
   void _reload() {
@@ -823,19 +887,27 @@ class _JobDetailHero extends StatelessWidget {
                         width: 46,
                         height: 46,
                         alignment: Alignment.center,
+                        clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(
                           color: colors.heroChipBg,
                           borderRadius: BorderRadius.circular(15),
                           border: Border.all(color: colors.heroChipBorder),
                         ),
-                        child: Text(
-                          job.displayCompanyName.isEmpty
-                              ? 'I'
-                              : job.displayCompanyName[0].toUpperCase(),
-                          style: TextStyle(
-                            color: colors.heroText,
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
+                        child: AuthenticatedImage(
+                          fileId: job.companyLogoFileId,
+                          allowPublicFallback: true,
+                          width: 46,
+                          height: 46,
+                          borderRadius: BorderRadius.circular(14),
+                          fallbackBuilder: (_) => Text(
+                            job.displayCompanyName.isEmpty
+                                ? 'I'
+                                : job.displayCompanyName[0].toUpperCase(),
+                            style: TextStyle(
+                              color: colors.heroText,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
@@ -1098,13 +1170,21 @@ class _JobCard extends StatelessWidget {
                     Container(
                       width: 46,
                       height: 46,
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: colors.primarySurface,
                         borderRadius: BorderRadius.circular(15),
                       ),
-                      child: Icon(
-                        Icons.business_outlined,
-                        color: colors.primary,
+                      child: AuthenticatedImage(
+                        fileId: job.companyLogoFileId,
+                        allowPublicFallback: true,
+                        width: 46,
+                        height: 46,
+                        borderRadius: BorderRadius.circular(15),
+                        fallbackBuilder: (_) => Icon(
+                          Icons.business_outlined,
+                          color: colors.primary,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),

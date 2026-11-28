@@ -344,7 +344,7 @@ class ApiClient {
 
   Future<Uint8List> getBytes(
     String path, {
-    required String idToken,
+    String? idToken,
     Map<String, Object?>? queryParameters,
   }) async {
     _requireConfigured();

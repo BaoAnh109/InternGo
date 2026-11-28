@@ -41,6 +41,8 @@ class JobCardModel {
     required this.applicationDeadline,
     required this.skills,
     this.companyVerificationStatus = 'UNVERIFIED',
+    this.companyLogoFileId,
+    this.companyCoverFileId,
     this.viewCount = 0,
     this.screeningQuestions = const [],
     this.matchReasons = const [],
@@ -61,10 +63,36 @@ class JobCardModel {
   final DateTime applicationDeadline;
   final List<String> skills;
   final String companyVerificationStatus;
+  final String? companyLogoFileId;
+  final String? companyCoverFileId;
   final int viewCount;
   final List<ScreeningQuestionModel> screeningQuestions;
   final List<String> matchReasons;
   final bool? isSaved;
+
+  JobCardModel copyWith({List<String>? matchReasons, bool? isSaved}) =>
+      JobCardModel(
+        id: id,
+        companyName: companyName,
+        title: title,
+        description: description,
+        requirements: requirements,
+        location: location,
+        jobTypeKey: jobTypeKey,
+        workModeKey: workModeKey,
+        salaryMinimum: salaryMinimum,
+        salaryMaximum: salaryMaximum,
+        salaryPeriodKey: salaryPeriodKey,
+        applicationDeadline: applicationDeadline,
+        skills: skills,
+        companyVerificationStatus: companyVerificationStatus,
+        companyLogoFileId: companyLogoFileId,
+        companyCoverFileId: companyCoverFileId,
+        viewCount: viewCount,
+        screeningQuestions: screeningQuestions,
+        matchReasons: matchReasons ?? this.matchReasons,
+        isSaved: isSaved ?? this.isSaved,
+      );
 
   bool get isCompanyVerified => companyVerificationStatus == 'VERIFIED';
 
@@ -115,6 +143,8 @@ class JobCardModel {
       skills: skillNames,
       companyVerificationStatus:
           companyMap['verificationStatus'] as String? ?? 'UNVERIFIED',
+      companyLogoFileId: companyMap['logoFileId'] as String?,
+      companyCoverFileId: companyMap['coverFileId'] as String?,
       viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
       screeningQuestions: (json['screeningQuestions'] as List? ?? const [])
           .whereType<Map>()

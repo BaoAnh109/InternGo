@@ -692,7 +692,7 @@ class _CandidateProfileScreenState
                       label: const Text('Thêm học vấn'),
                     ),
                   ),
-                ]),
+                ], spacing: 12),
                 _section('Kinh nghiệm', [
                   for (var i = 0; i < _experiences.length; i++)
                     _draftCard(
@@ -712,7 +712,7 @@ class _CandidateProfileScreenState
                       label: const Text('Thêm kinh nghiệm'),
                     ),
                   ),
-                ]),
+                ], spacing: 12),
                 _section('Kỹ năng', [
                   Wrap(
                     spacing: 8,
@@ -753,7 +753,7 @@ class _CandidateProfileScreenState
                       label: const Text('Thêm liên kết'),
                     ),
                   ),
-                ]),
+                ], spacing: 12),
                 _section('CV chính', [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -901,6 +901,7 @@ class _CandidateProfileScreenState
     child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
+        spacing: 12,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(title, style: Theme.of(context).textTheme.titleMedium),
@@ -955,6 +956,7 @@ class _CandidateProfileScreenState
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
+        spacing: 12,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(

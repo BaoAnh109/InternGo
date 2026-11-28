@@ -5,6 +5,7 @@ import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_motion.dart';
 import '../../core/widgets/app_skeletons.dart';
+import '../../core/widgets/authenticated_image.dart';
 import '../auth/auth_providers.dart';
 import '../company/company_providers.dart';
 import 'jobs_providers.dart';
@@ -298,9 +299,17 @@ class _RecruiterTalentScreenState extends ConsumerState<RecruiterTalentScreen> {
             children: [
               Row(
                 children: [
-                  const CircleAvatar(
+                  CircleAvatar(
                     radius: 24,
-                    child: Icon(Icons.person_outline),
+                    child: ClipOval(
+                      child: AuthenticatedImage(
+                        fileId: candidate['avatarFileId'] as String?,
+                        width: 48,
+                        height: 48,
+                        fallbackBuilder: (_) =>
+                            const Icon(Icons.person_outline),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -542,6 +551,23 @@ class _RecruiterTalentScreenState extends ConsumerState<RecruiterTalentScreen> {
                               children: [
                                 Row(
                                   children: [
+                                    CircleAvatar(
+                                      radius: 20,
+                                      child: ClipOval(
+                                        child: AuthenticatedImage(
+                                          fileId:
+                                              candidate['avatarFileId']
+                                                  as String?,
+                                          width: 40,
+                                          height: 40,
+                                          fallbackBuilder: (_) => const Icon(
+                                            Icons.person_outline,
+                                            size: 20,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
                                         candidate['fullName'] as String? ??

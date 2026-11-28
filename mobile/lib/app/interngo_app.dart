@@ -390,8 +390,8 @@ class _LeftEdgeSwipeBack extends StatefulWidget {
 }
 
 class _LeftEdgeSwipeBackState extends State<_LeftEdgeSwipeBack> {
-  static const double _edgeWidth = 48.0;
-  static const double _minSwipeDistance = 64.0;
+  static const double _edgeWidth = 56.0;
+  static const double _minSwipeDistance = 52.0;
 
   int? _activePointer;
   Offset? _startPosition;
@@ -403,16 +403,52 @@ class _LeftEdgeSwipeBackState extends State<_LeftEdgeSwipeBack> {
     _startUri = null;
   }
 
+  String? _parentRouteFor(String uri) {
+    final path = Uri.tryParse(uri)?.path ?? uri;
+    if (path == '/' ||
+        path == '/login' ||
+        path == '/candidate' ||
+        path == '/recruiter' ||
+        path == '/admin') {
+      return null;
+    }
+    if (path == '/register' || path == '/reset-password') return '/login';
+    if (path == '/verify-email' ||
+        path == '/notifications' ||
+        path == '/conversations') {
+      return '/';
+    }
+    final segments = path.split('/').where((s) => s.isNotEmpty).toList();
+    if (segments.length <= 1) return '/';
+    if (segments.first == 'candidate' &&
+        segments.length >= 4 &&
+        segments[1] == 'jobs' &&
+        segments[3] == 'apply') {
+      return '/candidate/jobs/${segments[2]}';
+    }
+    return '/${segments.sublist(0, segments.length - 1).join('/')}';
+  }
+
+  bool _canHandleSwipe(String uri) {
+    final nav = widget.router.routerDelegate.navigatorKey.currentState;
+    if (nav != null && nav.canPop()) return true;
+    if (widget.router.canPop()) return true;
+    return _parentRouteFor(uri) != null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
-        if (event.position.dx <= _edgeWidth && widget.router.canPop()) {
-          _activePointer = event.pointer;
-          _startPosition = event.position;
-          _startUri = widget.router.routerDelegate.currentConfiguration.uri
+        if (event.position.dx <= _edgeWidth) {
+          final uri = widget.router.routerDelegate.currentConfiguration.uri
               .toString();
+          if (_canHandleSwipe(uri)) {
+            _activePointer = event.pointer;
+            _startPosition = event.position;
+            _startUri = uri;
+          }
         }
       },
       onPointerMove: (event) {
@@ -431,10 +467,10 @@ class _LeftEdgeSwipeBackState extends State<_LeftEdgeSwipeBack> {
         final startUri = _startUri;
         _reset();
         if (delta.dx < _minSwipeDistance ||
-            delta.dx <= delta.dy.abs() * 1.5) {
+            delta.dx <= delta.dy.abs() * 1.4) {
           return;
         }
-        WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future<void>.delayed(const Duration(milliseconds: 16), () {
           if (!mounted) return;
           final currentUri = widget
               .router
@@ -442,8 +478,19 @@ class _LeftEdgeSwipeBackState extends State<_LeftEdgeSwipeBack> {
               .currentConfiguration
               .uri
               .toString();
-          if (currentUri == startUri && widget.router.canPop()) {
+          if (currentUri != startUri) return;
+          final nav = widget.router.routerDelegate.navigatorKey.currentState;
+          if (nav != null && nav.canPop()) {
+            nav.maybePop();
+            return;
+          }
+          if (widget.router.canPop()) {
             widget.router.pop();
+            return;
+          }
+          final parent = _parentRouteFor(currentUri);
+          if (parent != null) {
+            widget.router.go(parent);
           }
         });
       },
