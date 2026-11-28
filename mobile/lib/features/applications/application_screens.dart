@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/app_navigation_bar.dart';
+import '../../app/theme.dart';
 import '../../core/network/api_client.dart';
 import '../../core/widgets/app_skeletons.dart';
 import '../auth/auth_models.dart';
@@ -328,23 +329,12 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
               final route = recruiter
                   ? '/recruiter/applications/$id'
                   : '/candidate/applications/$id';
-              return Card(
-                child: ListTile(
-                  leading: Icon(
-                    recruiter
-                        ? Icons.person_search_outlined
-                        : Icons.description_outlined,
-                  ),
-                  title: Text(item['jobTitle'] as String? ?? 'Đơn ứng tuyển'),
-                  subtitle: Text(
-                    '${item['companyName'] as String? ?? 'Công ty'} · ${_status(item['status'] as String? ?? '')}\n${_date(item['submittedAt'])}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await context.push(route);
-                    if (mounted) _reload();
-                  },
-                ),
+              return _ApplicationListCard(
+                item: item,
+                onTap: () async {
+                  await context.push(route);
+                  if (mounted) _reload();
+                },
               );
             },
           ),
@@ -356,6 +346,161 @@ class _ApplicationsScreenState extends ConsumerState<ApplicationsScreen> {
       selectedIndex: 2,
     ),
   );
+}
+
+class _ApplicationListCard extends StatelessWidget {
+  const _ApplicationListCard({required this.item, required this.onTap});
+
+  final Map<String, dynamic> item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final theme = Theme.of(context);
+    final status = item['status'] as String? ?? '';
+    final (foreground, background, icon) = switch (status) {
+      'SUBMITTED' => (
+        theme.colorScheme.primary,
+        theme.colorScheme.primaryContainer,
+        Icons.send_outlined,
+      ),
+      'REVIEWING' => (
+        colors.warningText,
+        colors.warningSurface,
+        Icons.manage_search_outlined,
+      ),
+      'INTERVIEW' => (
+        theme.brightness == Brightness.dark
+            ? const Color(0xFFD8B4FE)
+            : const Color(0xFF6D28D9),
+        theme.brightness == Brightness.dark
+            ? const Color(0xFF302044)
+            : const Color(0xFFF3E8FF),
+        Icons.forum_outlined,
+      ),
+      'HIRED' => (
+        colors.success,
+        colors.successSurface,
+        Icons.check_circle_outline,
+      ),
+      'REJECTED' => (
+        colors.danger,
+        colors.dangerSurface,
+        Icons.cancel_outlined,
+      ),
+      _ => (
+        theme.colorScheme.onSurfaceVariant,
+        theme.colorScheme.surfaceContainerHighest,
+        Icons.history_outlined,
+      ),
+    };
+    final id = item['id'] as String;
+    final shortId = id.length > 6 ? id.substring(id.length - 6) : id;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: foreground, width: 4)),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      item['jobTitle'] as String? ?? 'Đơn ứng tuyển',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.chevron_right,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.business_outlined,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      item['companyName'] as String? ?? 'Công ty',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 16, color: foreground),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        _status(status),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  Text(
+                    'Nộp ngày ${_date(item['submittedAt'])}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  Text(
+                    'Mã hồ sơ #${shortId.toUpperCase()}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class ApplicationDetailScreen extends ConsumerStatefulWidget {
@@ -629,12 +774,8 @@ class _ApplicationDetailScreenState
                     Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
-                        title: Text(
-                          item['question'] as String? ?? 'Câu hỏi',
-                        ),
-                        subtitle: Text(
-                          item['answer'] as String? ?? '',
-                        ),
+                        title: Text(item['question'] as String? ?? 'Câu hỏi'),
+                        subtitle: Text(item['answer'] as String? ?? ''),
                       ),
                     ),
                 ],
