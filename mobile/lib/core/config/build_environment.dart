@@ -37,17 +37,16 @@ abstract final class BuildEnvironment {
   static bool get isConfigured {
     final uri = Uri.tryParse(apiBaseUrl);
     if (uri == null ||
-        uri.scheme != 'https' ||
-        uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty ||
-        uri.hasQuery ||
-        uri.hasFragment ||
-        uri.path != '/api' ||
-        !isPublicApiHost(uri.host)) {
+        !isAllowedApiEndpoint(
+          uri,
+          environment: current,
+          allowLocal: const bool.fromEnvironment('ALLOW_LOCAL_API'),
+        )) {
       return false;
     }
     if (const bool.fromEnvironment('USE_FIREBASE_AUTH_EMULATOR') ||
-        const String.fromEnvironment('FIREBASE_AUTH_EMULATOR_HOST').isNotEmpty ||
+        const String.fromEnvironment('FIREBASE_AUTH_EMULATOR_HOST')
+            .isNotEmpty ||
         const String.fromEnvironment('FIREBASE_STORAGE_EMULATOR_HOST')
             .isNotEmpty) {
       return false;
@@ -79,8 +78,28 @@ abstract final class BuildEnvironment {
   }
 }
 
+bool isAllowedApiEndpoint(
+  Uri uri, {
+  required AppEnvironment environment,
+  bool allowLocal = false,
+}) {
+  if (uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.path != '/api') {
+    return false;
+  }
+  if (uri.scheme == 'https' && isPublicApiHost(uri.host)) return true;
+  return environment == AppEnvironment.development &&
+      allowLocal &&
+      uri.scheme == 'http' &&
+      const ['localhost', '127.0.0.1', '10.0.2.2'].contains(uri.host);
+}
+
 bool isPublicApiHost(String value) {
   final host = value.toLowerCase().replaceFirst(RegExp(r'\.$'), '');
+
   if (!host.contains('.') ||
       host.contains(':') ||
       host == 'localhost' ||
