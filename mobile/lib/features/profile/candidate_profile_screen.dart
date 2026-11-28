@@ -20,6 +20,32 @@ import 'profile_providers.dart';
 const _cvLimitBytes = 5 * 1024 * 1024;
 const _avatarLimitBytes = 5 * 1024 * 1024;
 
+// Match the API's Zod email format and phone digit limits.
+final _contactEmailPattern = RegExp(
+  r"^(?:[A-Za-z0-9_'+\-]+\.)*[A-Za-z0-9_'+\-]*[A-Za-z0-9_+\-]@(?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+[A-Za-z]{2,}$",
+);
+final _phoneSeparators = RegExp(r'[ .()-]');
+final _phonePattern = RegExp(r'^\+?\d{7,15}$');
+
+String? _validateContactEmail(String? value) {
+  final email = value?.trim() ?? '';
+  if (email.isEmpty) return 'Nhập email liên hệ.';
+  if (email.length > 320 || !_contactEmailPattern.hasMatch(email)) {
+    return 'Nhập email hợp lệ, ví dụ ten@example.com.';
+  }
+  return null;
+}
+
+String? _validatePhone(String? value) {
+  final phone = value?.trim() ?? '';
+  if (phone.isEmpty) return null;
+  if (phone.length > 40 ||
+      !_phonePattern.hasMatch(phone.replaceAll(_phoneSeparators, ''))) {
+    return 'Nhập số điện thoại hợp lệ (7–15 chữ số).';
+  }
+  return null;
+}
+
 class CandidateProfileScreen extends ConsumerStatefulWidget {
   const CandidateProfileScreen({super.key});
 
@@ -31,6 +57,7 @@ class CandidateProfileScreen extends ConsumerStatefulWidget {
 class _CandidateProfileScreenState
     extends ConsumerState<CandidateProfileScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _profileScroll = ScrollController();
   final _fullName = TextEditingController();
   final _email = TextEditingController();
   final _phone = TextEditingController();
@@ -48,6 +75,7 @@ class _CandidateProfileScreenState
   String? _jobType;
   bool _loading = true;
   bool _saving = false;
+  bool _showPersonalErrors = false;
   bool _uploadingAvatar = false;
   bool _uploadingCv = false;
   bool _parsingCv = false;
@@ -62,6 +90,7 @@ class _CandidateProfileScreenState
 
   @override
   void dispose() {
+    _profileScroll.dispose();
     _fullName.dispose();
     _email.dispose();
     _phone.dispose();
@@ -146,8 +175,36 @@ class _CandidateProfileScreenState
       );
   }
 
-  Future<void> _save() async {
-    if (!_formKey.currentState!.validate()) return;
+  Future<void> _save({bool personalOnly = false}) async {
+    if (_saving || _uploadingAvatar) return;
+    // ListView can unmount the personal fields when saving from the bottom.
+    if (_fullName.text.trim().isEmpty ||
+        _validateContactEmail(_email.text) != null ||
+        _validatePhone(_phone.text) != null) {
+      setState(() => _showPersonalErrors = true);
+      if (!personalOnly && _profileScroll.hasClients) {
+        await _profileScroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+    if (_formKey.currentState?.validate() != true) return;
+    final fields = <String, Object?>{
+      'fullName': _fullName.text.trim(),
+      'email': _email.text.trim(),
+      'phone': _phone.text.trim(),
+      'introduction': _nullable(_introduction.text),
+      if (!personalOnly) ...{
+        'desiredLocation': _nullable(_location.text),
+        'desiredIndustryKey': _industry,
+        'desiredEducationKey': _educationLevel,
+        'desiredJobTypeKey': _jobType,
+        'isOpenToWork': _isOpenToWork,
+      },
+    };
     setState(() {
       _saving = true;
       _error = null;
@@ -155,20 +212,18 @@ class _CandidateProfileScreenState
     try {
       final token = await _token();
       final repository = ref.read(profileRepositoryProvider);
-      await repository.updateProfile(
+      final updated = await repository.updateProfile(
         token: token,
-        fields: {
-          'fullName': _fullName.text.trim(),
-          'email': _email.text.trim(),
-          'phone': _phone.text.trim(),
-          'introduction': _nullable(_introduction.text),
-          'desiredLocation': _nullable(_location.text),
-          'desiredIndustryKey': _industry,
-          'desiredEducationKey': _educationLevel,
-          'desiredJobTypeKey': _jobType,
-          'isOpenToWork': _isOpenToWork,
-        },
+        fields: fields,
       );
+      if (personalOnly) {
+        if (!mounted) return;
+        setState(() => _profile = updated);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã lưu thông tin cá nhân.')),
+        );
+        return;
+      }
       await repository.replaceEducations(
         token: token,
         items: _educations
@@ -199,19 +254,27 @@ class _CandidateProfileScreenState
       setState(
         () => _error = error is ApiFailure
             ? error.message
+            : personalOnly
+            ? 'Chưa lưu được thông tin cá nhân. Vui lòng thử lại.'
             : 'Chưa lưu được hồ sơ. Một số mục đã lưu có thể cần tải lại.',
       );
+      if (personalOnly) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_error!)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> _pickAvatar() async {
+    if (_saving || _uploadingAvatar) return;
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: const ['jpg', 'jpeg', 'png'],
     );
-    if (file == null) return;
+    if (file == null || !mounted || _saving || _uploadingAvatar) return;
     setState(() => _uploadingAvatar = true);
     try {
       final bytes = await file.readAsBytes();
@@ -242,95 +305,176 @@ class _CandidateProfileScreenState
   }
 
   Future<void> _parseCvSuggestions() async {
-    if (_parsingCv) return;
+    if (_parsingCv || _saving || _uploadingCv) return;
     final hasPrimaryCv = (_profile?['primaryCv'] as Map?)?['id'] != null;
-    String? rawText;
-    if (!hasPrimaryCv) {
-      final textController = TextEditingController();
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Dán nội dung CV'),
+    var pastedText = '';
+    final source = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: const Text('Gợi ý điền từ CV'),
+          scrollable: true,
           content: TextField(
-            controller: textController,
-            maxLines: 6,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 50000,
             decoration: const InputDecoration(
-              hintText: 'Dán nội dung CV (email, SĐT, kỹ năng...) để gợi ý điền nhanh',
+              labelText: 'Dán nội dung CV',
+              alignLabelWithHint: true,
             ),
+            onChanged: (value) => updateDialog(() => pastedText = value.trim()),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
+              onPressed: () => Navigator.pop(context),
               child: const Text('Hủy'),
             ),
+            if (hasPrimaryCv)
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context, ''),
+                child: const Text('Dùng CV PDF chính'),
+              ),
             FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Phân tích'),
+              onPressed: pastedText.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, pastedText),
+              child: const Text('Phân tích nội dung đã dán'),
             ),
           ],
         ),
-      );
-      rawText = textController.text.trim();
-      textController.dispose();
-      if (ok != true || rawText.isEmpty || !mounted) return;
-    }
+      ),
+    );
+    if (source == null || !mounted || _saving || _uploadingCv) return;
 
     setState(() => _parsingCv = true);
     try {
       final token = await _token();
       final result = await ref
           .read(profileRepositoryProvider)
-          .parseCv(token: token, rawText: rawText);
+          .parseCv(token: token, rawText: source);
       if (!mounted) return;
-      final suggestedEmail = result['email'] as String?;
-      final suggestedPhone = result['phone'] as String?;
-      final suggestedSummary = result['summary'] as String?;
-      final suggestedSkills = (result['matchedSkills'] as List? ?? const [])
-          .whereType<Map>()
-          .map((s) => s['id'])
-          .whereType<String>()
-          .toSet();
-      setState(() {
-        if (_email.text.trim().isEmpty &&
-            suggestedEmail != null &&
-            suggestedEmail.isNotEmpty) {
-          _email.text = suggestedEmail;
-        }
-        if (_phone.text.trim().isEmpty &&
-            suggestedPhone != null &&
-            suggestedPhone.isNotEmpty) {
-          _phone.text = suggestedPhone;
-        }
-        if (_introduction.text.trim().isEmpty &&
-            suggestedSummary != null &&
-            suggestedSummary.isNotEmpty) {
-          _introduction.text = suggestedSummary;
-        }
-        _selectedSkills = {..._selectedSkills, ...suggestedSkills};
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            suggestedSkills.isEmpty
-                ? 'Đã phân tích CV và gợi ý thông tin.'
-                : 'Đã gợi ý thông tin và thêm ${suggestedSkills.length} kỹ năng từ CV.',
-          ),
-        ),
-      );
+      await _reviewCvSuggestions(result);
     } catch (error) {
       if (!mounted) return;
+      final message = error is ApiFailure
+          ? error.code == 'CV_TEXT_UNAVAILABLE'
+                ? 'Không đọc được chữ trong CV PDF. Hãy thử dán nội dung CV.'
+                : error.message
+          : 'Không thể phân tích CV. Hãy thử lại.';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error is ApiFailure
-                ? error.message
-                : 'Không thể phân tích CV. Hãy thử lại.',
-          ),
-        ),
+        SnackBar(content: Text(message)),
       );
     } finally {
       if (mounted) setState(() => _parsingCv = false);
     }
+  }
+
+  Future<void> _reviewCvSuggestions(Map<String, dynamic> result) async {
+    final email = result['suggestedEmail'] as String?;
+    final phone = result['suggestedPhone'] as String?;
+    final showEmail = email != null &&
+        _validateContactEmail(email) == null &&
+        email != _email.text.trim().toLowerCase();
+    final showPhone = phone != null &&
+        phone.isNotEmpty &&
+        _validatePhone(phone) == null &&
+        phone != _phone.text.trim().replaceAll(_phoneSeparators, '');
+    final remainingSkills = (100 - _selectedSkills.length).clamp(0, 100);
+    final skills = (result['suggestedSkills'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .where((skill) =>
+            skill['id'] is String &&
+            skill['name'] is String &&
+            !_selectedSkills.contains(skill['id']))
+        .take(remainingSkills)
+        .toList(growable: false);
+
+    if (!showEmail && !showPhone && skills.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không tìm thấy thông tin mới trong CV.')),
+      );
+      return;
+    }
+
+    var useEmail = showEmail && _email.text.trim().isEmpty;
+    var usePhone = showPhone &&
+        (_phone.text.trim().isEmpty || _validatePhone(_phone.text) != null);
+    var useSkills = skills.isNotEmpty;
+    final apply = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: const Text('Xem lại gợi ý từ CV'),
+          scrollable: true,
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showEmail)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Email liên hệ'),
+                  subtitle: Text(email),
+                  value: useEmail,
+                  onChanged: (value) =>
+                      updateDialog(() => useEmail = value ?? false),
+                ),
+              if (showPhone)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Số điện thoại'),
+                  subtitle: Text(phone),
+                  value: usePhone,
+                  onChanged: (value) =>
+                      updateDialog(() => usePhone = value ?? false),
+                ),
+              if (skills.isNotEmpty)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Thêm kỹ năng'),
+                  subtitle: Text(skills.map((skill) => skill['name']).join(', ')),
+                  value: useSkills,
+                  onChanged: (value) =>
+                      updateDialog(() => useSkills = value ?? false),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Hủy'),
+            ),
+            FilledButton(
+              onPressed: useEmail || usePhone || useSkills
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              child: const Text('Áp dụng vào hồ sơ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (apply != true || !mounted) return;
+    setState(() {
+      if (useEmail && email != null) _email.text = email;
+      if (usePhone && phone != null) _phone.text = phone;
+      if (useSkills) {
+        final availableIds = _availableSkills.map((skill) => skill['id']).toSet();
+        _availableSkills = [
+          ..._availableSkills,
+          ...skills.where((skill) => availableIds.add(skill['id'])),
+        ];
+        _selectedSkills.addAll(skills.map((skill) => skill['id'] as String));
+      }
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          useSkills
+              ? 'Đã áp dụng gợi ý. Chọn Lưu toàn bộ hồ sơ để lưu kỹ năng.'
+              : 'Đã áp dụng gợi ý. Chọn Lưu hồ sơ để lưu thông tin.',
+        ),
+      ),
+    );
   }
 
   Future<void> _pickCv() async {
@@ -417,6 +561,7 @@ class _CandidateProfileScreenState
               child: Form(
               key: _formKey,
               child: ListView(
+                 controller: _profileScroll,
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
                   FadeSlideIn(
@@ -426,7 +571,7 @@ class _CandidateProfileScreenState
                       isComplete: _profile?['isComplete'] == true,
                       avatarFileId: _profile?['avatarFileId'] as String?,
                       uploadingAvatar: _uploadingAvatar,
-                      onEditAvatar: _pickAvatar,
+                      onEditAvatar: _saving ? null : _pickAvatar,
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -447,6 +592,7 @@ class _CandidateProfileScreenState
                 _section('Thông tin cá nhân', [
                   TextFormField(
                     controller: _fullName,
+                    autovalidateMode: _personalAutovalidateMode,
                     decoration: const InputDecoration(labelText: 'Họ và tên'),
                     validator: (value) => value == null || value.trim().isEmpty
                         ? 'Nhập họ và tên.'
@@ -455,19 +601,22 @@ class _CandidateProfileScreenState
                   TextFormField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
+                    autovalidateMode: _personalAutovalidateMode,
                     decoration: const InputDecoration(
                       labelText: 'Email liên hệ',
+                      errorMaxLines: 2,
                     ),
-                    validator: (value) => value == null || !value.contains('@')
-                        ? 'Nhập email hợp lệ.'
-                        : null,
+                    validator: _validateContactEmail,
                   ),
                   TextFormField(
                     controller: _phone,
                     keyboardType: TextInputType.phone,
+                    autovalidateMode: _personalAutovalidateMode,
                     decoration: const InputDecoration(
                       labelText: 'Số điện thoại',
+                      errorMaxLines: 2,
                     ),
+                    validator: _validatePhone,
                   ),
                   TextFormField(
                     controller: _introduction,
@@ -478,7 +627,7 @@ class _CandidateProfileScreenState
                     ),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _uploadingAvatar ? null : _pickAvatar,
+                    onPressed: _saving || _uploadingAvatar ? null : _pickAvatar,
                     icon: const Icon(Icons.add_a_photo_outlined),
                     label: Text(
                       _uploadingAvatar
@@ -488,7 +637,8 @@ class _CandidateProfileScreenState
                           : 'Thay ảnh đại diện',
                     ),
                   ),
-                ]),
+                  _saveButton(personalOnly: true),
+                ], spacing: 12),
                 _section('Mong muốn công việc', [
                   TextFormField(
                     controller: _location,
@@ -660,13 +810,7 @@ class _CandidateProfileScreenState
                   ),
                 ]),
                 const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: _saving ? null : _save,
-                    icon: _saving
-                        ? const ButtonLoadingDots(size: 5)
-                        : const Icon(Icons.save_outlined),
-                    label: Text(_saving ? 'Đang lưu…' : 'Lưu hồ sơ'),
-                  ),
+                  _saveButton(),
                   const SizedBox(height: 16),
                   _section('Bảo mật tài khoản (OTP)', [
                     Builder(
@@ -722,7 +866,23 @@ class _CandidateProfileScreenState
     ),
   );
 
-  Widget _section(String title, List<Widget> children) => Card(
+  AutovalidateMode get _personalAutovalidateMode => _showPersonalErrors
+      ? AutovalidateMode.always
+      : AutovalidateMode.onUserInteraction;
+
+  Widget _saveButton({bool personalOnly = false}) => FilledButton.icon(
+    onPressed: _saving || _uploadingAvatar
+        ? null
+        : () => _save(personalOnly: personalOnly),
+    icon: _saving
+        ? const ButtonLoadingDots(size: 5)
+        : const Icon(Icons.save_outlined),
+    label: Text(
+      _saving ? 'Đang lưu…' : (personalOnly ? 'Lưu hồ sơ' : 'Lưu toàn bộ hồ sơ'),
+    ),
+  );
+
+  Widget _section(String title, List<Widget> children, {double spacing = 0}) => Card(
     margin: const EdgeInsets.only(top: 14),
     child: Padding(
       padding: const EdgeInsets.all(16),
@@ -731,7 +891,10 @@ class _CandidateProfileScreenState
         children: [
           Text(title, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          ...children,
+          for (var index = 0; index < children.length; index++) ...[
+            if (index > 0 && spacing > 0) SizedBox(height: spacing),
+            children[index],
+          ],
         ],
       ),
     ),
@@ -832,7 +995,7 @@ class _ProfileOverviewCard extends StatelessWidget {
   final bool isComplete;
   final String? avatarFileId;
   final bool uploadingAvatar;
-  final VoidCallback onEditAvatar;
+  final VoidCallback? onEditAvatar;
 
   @override
   Widget build(BuildContext context) {

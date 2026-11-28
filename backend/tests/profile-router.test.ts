@@ -1,8 +1,11 @@
 import request from 'supertest';
+import { Readable } from 'node:stream';
+import PDFDocument from 'pdfkit';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { createProfileRouter } from '../src/profile/router.js';
 import type { PrismaClient } from '../src/generated/prisma/client.js';
+import type { PrivateObjectStore } from '../src/files/private-object-store.js';
 
 const catalogs = {
   jobTypes: [{ key: 'INTERNSHIP', label: 'Internship' }],
@@ -63,17 +66,51 @@ function makeProfilePrisma(role = 'CANDIDATE') {
   return { prisma: prisma as unknown as PrismaClient, profile };
 }
 
-function profileApp(prisma: PrismaClient, roleCatalogs = catalogs) {
+function profileApp(prisma: PrismaClient, roleCatalogs = catalogs, objectStore?: PrivateObjectStore) {
   return createApp({
     apiRouter: createProfileRouter({
       prisma,
       identityVerifier: { verify: async () => ({ uid: 'firebase-1', email: 'account@example.test' }) },
       catalogs: roleCatalogs,
+      objectStore,
+      cvMaxBytes: 5 * 1024 * 1024,
     }),
   });
 }
 
 describe('Candidate profile API', () => {
+  it('reads suggestions from the candidate’s private PDF without saving them', async () => {
+    const { prisma } = makeProfilePrisma();
+    vi.mocked(prisma.candidateProfile.findUnique).mockResolvedValueOnce({
+      primaryCvFile: {
+        objectPath: 'private/cv.pdf', ownerUserId: 'user-1', purpose: 'CANDIDATE_CV', mediaType: 'application/pdf',
+      },
+    } as unknown as Awaited<ReturnType<typeof prisma.candidateProfile.findUnique>>);
+    vi.mocked(prisma.skill.findMany).mockResolvedValueOnce([
+      { id: 'skill-1', name: 'Flutter', normalizedName: 'flutter' },
+      { id: 'skill-2', name: 'Java', normalizedName: 'java' },
+    ]);
+    const pdf = new PDFDocument();
+    pdf.text('CV@example.test\nPhone: +84 901 234 567\nFlutter and JavaScript');
+    pdf.end();
+    const bytes = Buffer.concat(await pdf.toArray());
+    const openReadStream = vi.fn(() => Readable.from([bytes]));
+    const store = { openReadStream, save: vi.fn(), copy: vi.fn(), delete: vi.fn() };
+    const response = await request(profileApp(prisma, catalogs, store))
+      .post('/api/v1/candidate/profile/cv-parse')
+      .set('Authorization', 'Bearer valid-token')
+      .send({});
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toEqual({
+      suggestedEmail: 'cv@example.test',
+      suggestedPhone: '+84901234567',
+      suggestedSkills: [{ id: 'skill-1', name: 'Flutter' }],
+    });
+    expect(openReadStream).toHaveBeenCalledWith('private/cv.pdf');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('returns only private file metadata and derives completeness from contact, education, and skills', async () => {
     const { prisma } = makeProfilePrisma();
     const response = await request(profileApp(prisma))
@@ -114,6 +151,36 @@ describe('Candidate profile API', () => {
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
     expect(prisma.candidateProfile.update).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { phone: '000' },
+    { phone: '0900abc000' },
+    { email: 'candidate@' },
+    { email: `${'x'.repeat(321)}@example.test` },
+  ])('rejects invalid contact information before writing: %j', async (fields) => {
+    const { prisma } = makeProfilePrisma();
+    const response = await request(profileApp(prisma))
+      .patch('/api/v1/candidate/profile')
+      .set('Authorization', 'Bearer valid-token')
+      .send(fields);
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it.each(['', '0901234567', '(+84) 901-234-567'])(
+    'accepts an optional or formatted phone number: %j', async (phone) => {
+      const { prisma } = makeProfilePrisma();
+      const response = await request(profileApp(prisma))
+        .patch('/api/v1/candidate/profile')
+        .set('Authorization', 'Bearer valid-token')
+        .send({ phone, email: 'candidate@example.test' });
+
+      expect(response.status).toBe(200);
+      expect(prisma.$transaction).toHaveBeenCalledOnce();
+    },
+  );
 
   it('rejects reversed education dates before replacing saved education', async () => {
     const { prisma } = makeProfilePrisma();

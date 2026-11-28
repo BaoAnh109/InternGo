@@ -203,9 +203,10 @@ describe('Real-world ATS enhancements', () => {
     const parsed = await request(profileApp)
       .post('/api/v1/candidate/profile/cv-parse')
       .set('Authorization', 'Bearer tok')
-      .send({});
+      .send({ text: 'Flutter developer. Email: CV@interngo.test. Phone: 0912345678' });
     expect(parsed.status).toBe(200);
     expect(parsed.body.data.suggestedPhone).toBe('0912345678');
+    expect(parsed.body.data.suggestedEmail).toBe('cv@interngo.test');
     expect(parsed.body.data.suggestedSkills.map((s: { name: string }) => s.name)).toEqual(['Flutter']);
   });
 });

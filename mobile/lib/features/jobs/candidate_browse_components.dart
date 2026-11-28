@@ -520,13 +520,21 @@ class BrowseResultsHeading extends StatelessWidget {
     child: Row(
       children: [
         Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
-        ),
-        if (resultCount != null)
-          Text(
-            '$resultCount việc làm',
-            style: Theme.of(context).textTheme.bodySmall,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              if (resultCount != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  '$resultCount việc làm',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ],
           ),
+        ),
         if (trailing != null) ...[const SizedBox(width: 8), trailing!],
       ],
     ),

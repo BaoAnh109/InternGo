@@ -231,7 +231,11 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
         token: token,
         repository: ref.read(jobsRepositoryProvider),
         currentKeyword: _searchController.text.trim(),
+        currentIndustry: _industry,
+        currentIndustryLabel: _industryLabel,
+        currentLocation: _location,
         currentWorkMode: _workMode,
+        currentWorkModeLabel: _workModeLabel,
         currentJobType: _jobType,
         currentSalaryMin: _salaryMin,
       ),
@@ -765,8 +769,8 @@ class _JobDetailHero extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
         decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [colors.heroGradientStart, colors.heroGradientEnd],
+          gradient: const LinearGradient(
+            colors: [Color(0xFF43213F), Color(0xFF7C3659)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -857,7 +861,7 @@ class _JobDetailHero extends StatelessWidget {
               Text(
                 _catalogLabel(job.salaryPeriodKey),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colors.heroSubtext,
+                  color: const Color(0xFFF4DEEB),
                 ),
               ),
           ],
@@ -1364,7 +1368,11 @@ class _JobAlertsSheet extends StatefulWidget {
     required this.token,
     required this.repository,
     required this.currentKeyword,
+    required this.currentIndustry,
+    required this.currentIndustryLabel,
+    required this.currentLocation,
     required this.currentWorkMode,
+    required this.currentWorkModeLabel,
     required this.currentJobType,
     required this.currentSalaryMin,
   });
@@ -1372,7 +1380,11 @@ class _JobAlertsSheet extends StatefulWidget {
   final String token;
   final JobsRepository repository;
   final String currentKeyword;
+  final String? currentIndustry;
+  final String? currentIndustryLabel;
+  final String? currentLocation;
   final String? currentWorkMode;
+  final String? currentWorkModeLabel;
   final String? currentJobType;
   final int? currentSalaryMin;
 
@@ -1382,22 +1394,14 @@ class _JobAlertsSheet extends StatefulWidget {
 
 class _JobAlertsSheetState extends State<_JobAlertsSheet> {
   late Future<List<Map<String, dynamic>>> _alerts;
-  final _nameController = TextEditingController();
   bool _saving = false;
+  String? _savedAlertId;
+  String? _saveError;
 
   @override
   void initState() {
     super.initState();
-    _nameController.text = widget.currentKeyword.isNotEmpty
-        ? 'Việc làm ${widget.currentKeyword}'
-        : 'Thông báo việc làm mới';
     _alerts = widget.repository.jobAlerts(token: widget.token);
-  }
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    super.dispose();
   }
 
   void _reload() {
@@ -1407,24 +1411,31 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
   }
 
   Future<void> _saveCurrent() async {
-    final name = _nameController.text.trim();
-    if (name.length < 2) return;
-    setState(() => _saving = true);
+    if (_saving || _savedAlertId != null) return;
+    setState(() {
+      _saving = true;
+      _saveError = null;
+    });
     try {
-      await widget.repository.createJobAlert(
+      final alert = await widget.repository.createJobAlert(
         token: widget.token,
-        name: name,
         keyword: widget.currentKeyword,
+        industryKey: widget.currentIndustry,
+        location: widget.currentLocation,
         workModeKey: widget.currentWorkMode,
         jobTypeKey: widget.currentJobType,
         salaryMin: widget.currentSalaryMin,
       );
-      _reload();
-    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không thể lưu thông báo việc làm.')),
-      );
+      setState(() {
+        _savedAlertId = alert['id'] as String;
+        _alerts = widget.repository.jobAlerts(token: widget.token);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _saveError = error is ApiFailure
+          ? 'Không thể lưu thông báo. ${error.message}'
+          : 'Không thể lưu thông báo việc làm. Vui lòng thử lại.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1433,6 +1444,8 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
   Future<void> _deleteAlert(String id) async {
     try {
       await widget.repository.deleteJobAlert(token: widget.token, alertId: id);
+      if (!mounted) return;
+      if (_savedAlertId == id) _savedAlertId = null;
       _reload();
     } catch (_) {
       if (!mounted) return;
@@ -1445,6 +1458,14 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
+    final criteria = [
+      if (widget.currentKeyword.isNotEmpty) 'Từ khóa: ${widget.currentKeyword}',
+      ?widget.currentIndustryLabel,
+      ?widget.currentLocation,
+      if (widget.currentJobType case final jobType?) _catalogLabel(jobType),
+      ?widget.currentWorkModeLabel,
+      if (widget.currentSalaryMin case final salary?) 'Lương từ $salary đ',
+    ];
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -1467,25 +1488,30 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _nameController,
-                    decoration: const InputDecoration(
-                      labelText: 'Tên thông báo',
-                    ),
+            Text(
+              criteria.isEmpty ? 'Tất cả việc làm mới' : criteria.join(' • '),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+              onPressed: _saving || _savedAlertId != null ? null : _saveCurrent,
+              child: _saving
+                  ? ButtonLoadingDots(color: colors.heroText)
+                  : Text(_savedAlertId == null ? 'Lưu thông báo' : 'Đã lưu'),
+            ),
+            if (_saveError != null || _savedAlertId != null) ...[
+              const SizedBox(height: 8),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _saveError ?? 'Đã lưu thông báo việc làm.',
+                  style: TextStyle(
+                    color: _saveError == null
+                        ? colors.success
+                        : Theme.of(context).colorScheme.error,
                   ),
                 ),
-                const SizedBox(width: 10),
-                FilledButton(
-                  onPressed: _saving ? null : _saveCurrent,
-                  child: _saving
-                      ? ButtonLoadingDots(color: colors.heroText)
-                      : const Text('Lưu'),
-                ),
-              ],
-            ),
+              ),
+            ],
             const SizedBox(height: 16),
             Flexible(
               child: FutureBuilder<List<Map<String, dynamic>>>(
@@ -1495,6 +1521,12 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
                     return const Padding(
                       padding: EdgeInsets.symmetric(vertical: 16),
                       child: AppShimmer(child: SkeletonBox(height: 56)),
+                    );
+                  }
+                  if (snapshot.hasError) {
+                    return TextButton(
+                      onPressed: _reload,
+                      child: const Text('Không tải được danh sách. Thử lại'),
                     );
                   }
                   final items = snapshot.data ?? const [];
@@ -1516,8 +1548,23 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
                     itemBuilder: (context, index) {
                       final item = items[index];
                       final id = item['id'] as String? ?? '';
-                      final name = item['name'] as String? ?? 'Job Alert';
                       final kw = item['keyword'] as String?;
+                      final industry = item['industryKey'] as String?;
+                      final location = item['location'] as String?;
+                      final jobType = item['jobTypeKey'] as String?;
+                      final workMode = item['workModeKey'] as String?;
+                      final salary = item['salaryMin'] as num?;
+                      final summary = [
+                        if (kw != null && kw.isNotEmpty) kw,
+                        if (industry != null)
+                          industry == widget.currentIndustry
+                              ? widget.currentIndustryLabel ?? _catalogLabel(industry)
+                              : _catalogLabel(industry),
+                        if (location != null && location.isNotEmpty) location,
+                        if (jobType != null) _catalogLabel(jobType),
+                        if (workMode != null) _catalogLabel(workMode),
+                        if (salary != null) 'Lương từ ${salary.toInt()} đ',
+                      ];
                       return ListTile(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
@@ -1527,10 +1574,9 @@ class _JobAlertsSheetState extends State<_JobAlertsSheet> {
                           Icons.notifications_active_outlined,
                           color: colors.primary,
                         ),
-                        title: Text(name),
-                        subtitle: kw != null && kw.isNotEmpty
-                            ? Text('Từ khóa: $kw')
-                            : null,
+                        title: Text(summary.isEmpty
+                            ? 'Thông báo việc làm mới'
+                            : summary.join(' • ')),
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline),
                           onPressed: id.isEmpty ? null : () => _deleteAlert(id),

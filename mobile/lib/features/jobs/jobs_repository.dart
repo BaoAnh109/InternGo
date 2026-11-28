@@ -131,8 +131,9 @@ class JobsRepository {
 
   Future<Map<String, dynamic>> createJobAlert({
     required String token,
-    required String name,
     String? keyword,
+    String? industryKey,
+    String? location,
     String? workModeKey,
     String? jobTypeKey,
     int? salaryMin,
@@ -140,9 +141,12 @@ class JobsRepository {
     'v1/job-alerts',
     idToken: token,
     body: {
-      'name': name.trim(),
       if (keyword != null && keyword.trim().isNotEmpty)
         'keyword': keyword.trim(),
+      if (industryKey != null && industryKey.isNotEmpty)
+        'industryKey': industryKey,
+      if (location != null && location.trim().isNotEmpty)
+        'location': location.trim(),
       if (workModeKey != null && workModeKey.isNotEmpty)
         'workModeKey': workModeKey,
       if (jobTypeKey != null && jobTypeKey.isNotEmpty)
