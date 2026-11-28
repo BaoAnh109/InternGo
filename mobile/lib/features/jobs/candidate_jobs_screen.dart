@@ -345,7 +345,7 @@ class _CandidateJobsScreenState extends ConsumerState<CandidateJobsScreen> {
                   ),
                   if (_tab == _JobTab.discover)
                     const SliverToBoxAdapter(
-                      child: JobPromoCarouselPlaceholder(),
+                      child: JobPromoCarousel(),
                     ),
                   if (_tab != _JobTab.saved && !isGuest)
                     SliverToBoxAdapter(

@@ -213,37 +213,32 @@ class _BrowseFilterPill extends StatelessWidget {
   }
 }
 
-class JobPromoCarouselPlaceholder extends StatefulWidget {
-  const JobPromoCarouselPlaceholder({super.key});
+class JobPromoCarousel extends StatefulWidget {
+  const JobPromoCarousel({super.key});
 
   @override
-  State<JobPromoCarouselPlaceholder> createState() =>
-      _JobPromoCarouselPlaceholderState();
+  State<JobPromoCarousel> createState() => _JobPromoCarouselState();
 }
 
-class _JobPromoCarouselPlaceholderState
-    extends State<JobPromoCarouselPlaceholder> {
+class _JobPromoCarouselState extends State<JobPromoCarousel> {
   final _controller = PageController(viewportFraction: 0.91);
   int _page = 0;
 
   static const _slides = [
     (
-      icon: Icons.school_rounded,
-      title: 'Cơ hội thực tập mới',
-      caption: 'Khu vực banner sẽ được thay bằng hình ảnh của bạn.',
-      accentIndex: 0,
+      asset: 'assets/images/carousel/career-opportunities.jpg',
+      semanticLabel:
+          'Cơ hội cho sinh viên: Tìm việc phù hợp. Cơ hội tốt bắt đầu từ hôm nay.',
     ),
     (
-      icon: Icons.rocket_launch_rounded,
-      title: 'Bắt đầu hành trình nghề nghiệp',
-      caption: 'Carousel đã sẵn sàng để bổ sung bộ ảnh chiến dịch.',
-      accentIndex: 1,
+      asset: 'assets/images/carousel/employer-connection.jpg',
+      semanticLabel:
+          'Kết nối cơ hội: Gặp nhà tuyển dụng. Tự tin ứng tuyển ngay.',
     ),
     (
-      icon: Icons.auto_awesome_rounded,
-      title: 'Tìm công việc phù hợp',
-      caption: 'Khám phá cơ hội dành riêng cho sinh viên.',
-      accentIndex: 2,
+      asset: 'assets/images/carousel/career-growth.jpg',
+      semanticLabel:
+          'Phát triển bản thân: Bắt đầu sự nghiệp. Tích lũy kinh nghiệm mỗi ngày.',
     ),
   ];
 
@@ -254,118 +249,63 @@ class _JobPromoCarouselPlaceholderState
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      SizedBox(
-        height: 138,
-        child: PageView.builder(
-          controller: _controller,
-          itemCount: _slides.length,
-          onPageChanged: (page) => setState(() => _page = page),
-          itemBuilder: (context, index) {
-            final slide = _slides[index];
-            final colors = context.appColors;
-            final endColor = switch (slide.accentIndex) {
-              0 => colors.heroGradientEnd,
-              1 => colors.primaryDeep,
-              _ => colors.teal,
-            };
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(7, 14, 7, 8),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [colors.heroGradientStart, endColor],
-                    begin: Alignment.centerLeft,
-                    end: Alignment.centerRight,
-                  ),
+  Widget build(BuildContext context) {
+    final bannerHeight = MediaQuery.sizeOf(context).width * 0.91 / 3 + 22;
+
+    return Column(
+      children: [
+        SizedBox(
+          height: bannerHeight,
+          child: PageView.builder(
+            controller: _controller,
+            itemCount: _slides.length,
+            onPageChanged: (page) => setState(() => _page = page),
+            itemBuilder: (context, index) {
+              final slide = _slides[index];
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(7, 14, 7, 8),
+                child: ClipRRect(
                   borderRadius: BorderRadius.circular(22),
+                  child: Image.asset(
+                    slide.asset,
+                    fit: BoxFit.cover,
+                    semanticLabel: slide.semanticLabel,
+                  ),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  children: [
-                    Positioned(
-                      right: -12,
-                      top: -32,
-                      child: Icon(
-                        slide.icon,
-                        size: 150,
-                        color: colors.heroText.withValues(alpha: 0.13),
-                      ),
+              );
+            },
+          ),
+        ),
+        Builder(
+          builder: (context) {
+            final colors = context.appColors;
+            return Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (var index = 0; index < _slides.length; index++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 3,
+                      vertical: 2,
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 17, 18, 14),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  slide.title,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleLarge
-                                      ?.copyWith(
-                                        color: colors.heroText,
-                                        fontSize: 17,
-                                        height: 1.25,
-                                      ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  slide.caption,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(color: colors.heroSubtext),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            slide.icon,
-                            color: colors.heroText.withValues(alpha: 0.9),
-                            size: 44,
-                          ),
-                        ],
-                      ),
+                    width: _page == index ? 18 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: _page == index
+                          ? colors.primary
+                          : colors.primary.withValues(alpha: 0.28),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+              ],
             );
           },
         ),
-      ),
-      Builder(
-        builder: (context) {
-          final colors = context.appColors;
-          return Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (var index = 0; index < _slides.length; index++)
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-                  width: _page == index ? 18 : 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: _page == index
-                        ? colors.primary
-                        : colors.primary.withValues(alpha: 0.28),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }
 
 class JobTypeFilterChips extends StatelessWidget {

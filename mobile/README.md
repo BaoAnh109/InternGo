@@ -22,7 +22,7 @@ Flavor `development` chỉ cần API URL HTTPS public để duyệt việc làm;
 Push-Location mobile
 flutter run --debug --flavor development `
   --dart-define=APP_ENV=development `
-  --dart-define=API_BASE_URL=https://interngo-development.onrender.com/api `
+  --dart-define=API_BASE_URL=https://p01--interngo-api--mljgq86n9fcx.code.run/api `
   -d emulator-5554
 Pop-Location
 ```
