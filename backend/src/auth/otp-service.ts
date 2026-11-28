@@ -45,18 +45,23 @@ export function createOtpService(dependencies: OtpServiceDependencies) {
     const id = randomUUID();
     const code = randomInt(0, 1_000_000).toString().padStart(6, '0');
 
-    await dependencies.store.issue({
-      id,
-      email,
-      purpose: input.purpose,
-      codeHash: hashOtpCode(dependencies.hmacSecret, id, code),
-      ipHash: hashIp(dependencies.hmacSecret, input.ipAddress),
-      issuedAt,
-      expiresAt: new Date(issuedAt.getTime() + 5 * 60 * 1000),
-      nextResendAt: new Date(issuedAt.getTime() + 60 * 1000),
-      maxRequestsPerIp: dependencies.maxRequestsPerIp,
-      ipWindowSeconds: dependencies.ipWindowSeconds,
-    });
+    try {
+      await dependencies.store.issue({
+        id,
+        email,
+        purpose: input.purpose,
+        codeHash: hashOtpCode(dependencies.hmacSecret, id, code),
+        ipHash: hashIp(dependencies.hmacSecret, input.ipAddress),
+        issuedAt,
+        expiresAt: new Date(issuedAt.getTime() + 5 * 60 * 1000),
+        nextResendAt: new Date(issuedAt.getTime() + 60 * 1000),
+        maxRequestsPerIp: dependencies.maxRequestsPerIp,
+        ipWindowSeconds: dependencies.ipWindowSeconds,
+      });
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(503, 'DEPENDENCY_UNAVAILABLE', 'The verification service is temporarily unavailable.');
+    }
 
     try {
       if (dependencies.mailer.sendOtp) {
@@ -67,7 +72,11 @@ export function createOtpService(dependencies: OtpServiceDependencies) {
     } catch (error) {
       await dependencies.store.invalidate(id, now()).catch(() => undefined);
       dependencies.logger?.warn(
-        { code: 'OTP_EMAIL_DELIVERY_FAILED', purpose: input.purpose, err: String(error) },
+        {
+          code: 'OTP_EMAIL_DELIVERY_FAILED',
+          purpose: input.purpose,
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        },
         'OTP email delivery failed',
       );
       throw new HttpError(502, 'OTP_DELIVERY_FAILED', 'Unable to send verification email. Please try again.');
@@ -85,17 +94,23 @@ export function createOtpService(dependencies: OtpServiceDependencies) {
       const parsed = VerifyCodeBody.parse(input.body);
       const email = input.email.trim().toLowerCase();
       const verifiedAt = now();
-      const valid = await dependencies.store.complete({
-        email,
-        purpose: 'EMAIL_VERIFY',
-        code: parsed.code,
-        secret: dependencies.hmacSecret,
-        now: verifiedAt,
-        maxAttempts: 5,
-        onValid: async () => {
-          await dependencies.markEmailVerified(input.userId, verifiedAt);
-        },
-      });
+      let valid: boolean;
+      try {
+        valid = await dependencies.store.complete({
+          email,
+          purpose: 'EMAIL_VERIFY',
+          code: parsed.code,
+          secret: dependencies.hmacSecret,
+          now: verifiedAt,
+          maxAttempts: 5,
+          onValid: async () => {
+            await dependencies.markEmailVerified(input.userId, verifiedAt);
+          },
+        });
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(503, 'DEPENDENCY_UNAVAILABLE', 'The verification service is temporarily unavailable.');
+      }
       if (!valid) {
         throw new HttpError(422, 'OTP_INVALID_OR_EXPIRED', 'The verification code is invalid or expired.');
       }
@@ -116,18 +131,24 @@ export function createOtpService(dependencies: OtpServiceDependencies) {
       }
       const parsed = ChangePasswordBody.parse(input.body);
       const email = input.email.trim().toLowerCase();
-      const valid = await dependencies.store.complete({
-        email,
-        purpose: 'SENSITIVE_ACTION',
-        code: parsed.code,
-        secret: dependencies.hmacSecret,
-        now: now(),
-        maxAttempts: 5,
-        onValid: async () => {
-          await dependencies.firebase!.updatePassword(input.firebaseUid, parsed.newPassword);
-          await dependencies.firebase!.revokeRefreshTokens(input.firebaseUid);
-        },
-      });
+      let valid: boolean;
+      try {
+        valid = await dependencies.store.complete({
+          email,
+          purpose: 'SENSITIVE_ACTION',
+          code: parsed.code,
+          secret: dependencies.hmacSecret,
+          now: now(),
+          maxAttempts: 5,
+          onValid: async () => {
+            await dependencies.firebase!.updatePassword(input.firebaseUid, parsed.newPassword);
+            await dependencies.firebase!.revokeRefreshTokens(input.firebaseUid);
+          },
+        });
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(503, 'DEPENDENCY_UNAVAILABLE', 'The password change service is temporarily unavailable.');
+      }
       if (!valid) {
         throw new HttpError(422, 'OTP_INVALID_OR_EXPIRED', 'The verification code is invalid or expired.');
       }

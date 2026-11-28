@@ -50,7 +50,7 @@ export function createConfiguredPasswordResetService(input: {
       async findByEmail(email) {
         const user = await input.prisma!.user.findUnique({
           where: { email },
-          select: { firebaseUid: true, email: true },
+          select: { firebaseUid: true, email: true, status: true },
         });
         return user ?? undefined;
       },

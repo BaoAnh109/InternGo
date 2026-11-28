@@ -110,4 +110,24 @@ describe('Notification API', () => {
       update: expect.objectContaining({ userId, revokedAt: null }),
     }));
   });
+
+  it('includes JOB_ALERT in notification preferences read and update', async () => {
+    const { app, notificationPreference } = createNotificationsHarness();
+
+    const getRes = await request(app)
+      .get('/api/v1/notification-preferences')
+      .set('Authorization', 'Bearer valid-token');
+    expect(getRes.status).toBe(200);
+    expect(getRes.body.data.map((item: { category: string }) => item.category)).toContain('JOB_ALERT');
+
+    const putRes = await request(app)
+      .put('/api/v1/notification-preferences')
+      .set('Authorization', 'Bearer valid-token')
+      .send({ preferences: [{ category: 'JOB_ALERT', pushEnabled: false }] });
+    expect(putRes.status).toBe(200);
+    expect(notificationPreference.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId_category: { userId, category: 'JOB_ALERT' } },
+      update: { pushEnabled: false },
+    }));
+  });
 });

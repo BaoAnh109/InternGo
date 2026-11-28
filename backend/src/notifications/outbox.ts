@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import { NotificationCategory } from '../generated/prisma/enums.js';
 
 const outboxLockClass = 1_328_076_561;
 const outboxLockId = 2;
@@ -48,6 +49,13 @@ function stringValue(value: Prisma.JsonValue | undefined): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+const validNotificationCategories = new Set<string>(Object.values(NotificationCategory));
+
+function asNotificationCategory(value: string | undefined): NotificationCategory | undefined {
+  if (!value || !validNotificationCategories.has(value)) return undefined;
+  return value as NotificationCategory;
+}
+
 function recipientIds(payload: Record<string, Prisma.JsonValue>): string[] {
   const single = stringValue(payload.recipientUserId);
   const multiple = Array.isArray(payload.recipientUserIds)
@@ -93,7 +101,7 @@ async function deliverEvent(
   occurredAt: Date,
 ): Promise<{ pushMessages: number; retry: boolean }> {
   const payload = asRecord(event.payload);
-  const category = stringValue(payload?.category);
+  const category = asNotificationCategory(stringValue(payload?.category));
   const eventKey = stringValue(payload?.eventKey) ?? event.eventType;
   const ids = payload ? recipientIds(payload) : [];
   if (!payload || !category || ids.length === 0) {
@@ -113,7 +121,7 @@ async function deliverEvent(
         select: { id: true, token: true },
       },
       notificationPreferences: {
-        where: { category: category as 'APPLICATION' | 'CHAT' | 'INTERVIEW' | 'REPORT' },
+        where: { category },
         select: { pushEnabled: true },
       },
     },
@@ -132,7 +140,7 @@ async function deliverEvent(
   const notification = await prisma.notification.findFirst({
     where: {
       userId: { in: eligibleUsers.map((user) => user.id) },
-      category: category as 'APPLICATION' | 'CHAT' | 'INTERVIEW' | 'REPORT',
+      category,
       eventKey,
       resourceId: event.aggregateId,
     },

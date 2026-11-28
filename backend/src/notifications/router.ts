@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import { NotificationCategory } from '../generated/prisma/enums.js';
 import { allowRoles, createAccountMiddleware, createIdentityMiddleware } from '../auth/identity-middleware.js';
 import type { FirebaseTokenVerifier } from '../auth/types.js';
 import { HttpError } from '../shared/http-error.js';
 
-const Categories = ['APPLICATION', 'CHAT', 'INTERVIEW', 'REPORT'] as const;
+const Categories = Object.values(NotificationCategory) as [NotificationCategory, ...NotificationCategory[]];
 const CategorySchema = z.enum(Categories);
 const QuerySchema = z.object({
   unreadOnly: z.enum(['true', 'false']).optional().transform((value) => value === 'true'),

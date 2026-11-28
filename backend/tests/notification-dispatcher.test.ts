@@ -76,4 +76,41 @@ describe('Notification outbox dispatcher', () => {
     }));
     expect(result.processed).toBe(1);
   });
+
+  it('routes JOB_ALERT outbox events using Prisma NotificationCategory without skipping or casting errors', async () => {
+    const { prisma, push, outboxEvent } = createHarness(true);
+    const jobAlertEvent = {
+      id: eventId,
+      eventType: 'JOB_ALERT_MATCHED',
+      aggregateType: 'JOB',
+      aggregateId: '40000000-0000-4000-8000-000000000001',
+      payload: { recipientUserId: userId, category: 'JOB_ALERT', eventKey: 'JOB_ALERT_MATCHED' },
+      attempts: 0,
+    };
+    outboxEvent.findMany.mockResolvedValue([jobAlertEvent]);
+    prisma.notification.findFirst.mockResolvedValue({
+      title: 'Việc làm mới phù hợp với bạn',
+      body: 'Backend Intern tại InternGo',
+      resourceType: 'JOB',
+      resourceId: '40000000-0000-4000-8000-000000000001',
+    });
+
+    const result = await runNotificationOutboxPass(
+      prisma as unknown as PrismaClient,
+      push,
+      new Date('2026-11-28T00:00:00.000Z'),
+    );
+
+    expect(result).toMatchObject({ acquired: true, processed: 1, pushMessages: 1 });
+    expect(prisma.user.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({
+        notificationPreferences: expect.objectContaining({
+          where: { category: 'JOB_ALERT' },
+        }),
+      }),
+    }));
+    expect(push.sendEachForMulticast).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ category: 'JOB_ALERT', resourceType: 'JOB' }),
+    }));
+  });
 });

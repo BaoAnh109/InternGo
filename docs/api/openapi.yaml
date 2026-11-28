@@ -2064,7 +2064,7 @@ components:
     ModerationReason: {type: string, enum: [MISLEADING, FRAUD, POLICY_VIOLATION, OTHER]}
     ModerationAction: {type: string, enum: [WARNING, HIDE_JOB, LOCK_RECRUITER]}
     AdminPermissionCode: {type: string, enum: [CAN_CREATE_ADMIN, CAN_READ_CASE_CHAT]}
-    NotificationCategory: {type: string, enum: [APPLICATION, CHAT, INTERVIEW, REPORT]}
+    NotificationCategory: {type: string, enum: [APPLICATION, CHAT, INTERVIEW, REPORT, JOB_ALERT]}
     PasswordResetRequest:
       type: object
       required: [email]

@@ -236,6 +236,10 @@ class NotificationPushService {
         router.push('/admin/reports/$encodedId');
         return;
       }
+      if (resourceType == 'JOB' && role == UserRole.candidate) {
+        router.push('/candidate/jobs/$encodedId');
+        return;
+      }
     }
     router.push('/notifications');
   }

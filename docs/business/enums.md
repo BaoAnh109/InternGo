@@ -27,7 +27,7 @@ Canonical API/database values are uppercase snake case. Display labels are Vietn
 
 | Name | Values | Classification |
 | --- | --- | --- |
-| NotificationCategory | APPLICATION, CHAT, INTERVIEW, REPORT | Technical grouping of the baseline's push events; does not change which In-App events are stored. Version the mapping if it changes. |
+| NotificationCategory | APPLICATION, CHAT, INTERVIEW, REPORT, JOB_ALERT | Technical grouping of the baseline's push events and job alerts; does not change which In-App events are stored. Version the mapping if it changes. |
 | AdminPermissionCode | CAN_CREATE_ADMIN, CAN_READ_CASE_CHAT | CAN_CREATE_ADMIN is explicit. CAN_READ_CASE_CHAT names the baseline's required permission gate for case-based Admin Chat; it grants no unrestricted Chat browsing. |
 | FilePurpose | CANDIDATE_CV, APPLICATION_SNAPSHOT, REPORT_EVIDENCE, AVATAR, COMPANY_LOGO, COMPANY_COVER | Storage metadata categories only. |
 | FileAccessMode | STREAMED | Backend proxy implementation; no public URL is exposed. |

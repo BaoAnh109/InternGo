@@ -19,7 +19,7 @@ import { createSupabasePrivateObjectStore } from './files/supabase-object-store.
 import { startBackgroundServices } from './worker/background.js';
 import { createInterviewsRouter } from './interviews/router.js';
 import { createChatRouter } from './chat/router.js';
-import { createChatSocketServer, disconnectUserSockets, userSocketRoom } from './chat/socket.js';
+import { createChatRealtimePublisher, createChatSocketServer, disconnectUserSockets, userSocketRoom } from './chat/socket.js';
 import { createNotificationsRouter } from './notifications/router.js';
 import { createRecruiterAtsRouter } from './recruiter/ats-router.js';
 import { createReportsRouter } from './reports/router.js';
@@ -95,39 +95,17 @@ async function main(): Promise<void> {
     identityVerifier: firebase,
   }));
   let socketServer: ReturnType<typeof createChatSocketServer> | undefined;
+  const chatPublisher = createChatRealtimePublisher({
+    prisma,
+    getSocketServer: () => socketServer,
+  });
   apiRouter.use(createChatRouter({
     prisma,
     identityVerifier: firebase,
     catalogs: config.catalogs,
-    publishMessage: async (_conversationId, message, recipientUserId) => {
-      if (!socketServer || !prisma) return;
-      const recipient = await prisma.user.findUnique({ where: { id: recipientUserId }, select: { status: true } });
-      if (recipient?.status === 'ACTIVE') {
-        socketServer.to(userSocketRoom(recipientUserId)).emit('chat:message', message);
-      }
-      const sender = await prisma.user.findUnique({ where: { id: message.senderUserId }, select: { status: true } });
-      if (sender?.status === 'ACTIVE' && message.senderUserId !== recipientUserId) {
-        socketServer.to(userSocketRoom(message.senderUserId)).emit('chat:message', message);
-      }
-    },
-    publishMessageUpdate: async (_conversationId, message, recipientUserId) => {
-      if (!socketServer || !prisma) return;
-      const recipient = await prisma.user.findUnique({ where: { id: recipientUserId }, select: { status: true } });
-      if (recipient?.status === 'ACTIVE') {
-        socketServer.to(userSocketRoom(recipientUserId)).emit('chat:message_updated', message);
-      }
-      const sender = await prisma.user.findUnique({ where: { id: message.senderUserId }, select: { status: true } });
-      if (sender?.status === 'ACTIVE' && message.senderUserId !== recipientUserId) {
-        socketServer.to(userSocketRoom(message.senderUserId)).emit('chat:message_updated', message);
-      }
-    },
-    publishReadReceipt: async (receipt, recipientUserId) => {
-      if (!socketServer || !prisma) return;
-      const recipient = await prisma.user.findUnique({ where: { id: recipientUserId }, select: { status: true } });
-      if (recipient?.status === 'ACTIVE') {
-        socketServer.to(userSocketRoom(recipientUserId)).emit('chat:read', receipt);
-      }
-    },
+    publishMessage: chatPublisher.publishMessage,
+    publishMessageUpdate: chatPublisher.publishMessageUpdate,
+    publishReadReceipt: chatPublisher.publishReadReceipt,
   }));
   apiRouter.use(createNotificationsRouter({ prisma, identityVerifier: firebase }));
   apiRouter.use(createReportsRouter({

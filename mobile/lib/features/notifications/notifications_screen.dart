@@ -14,7 +14,7 @@ import '../auth/auth_providers.dart';
 import 'notification_models.dart';
 import 'notification_providers.dart';
 
-enum _NotificationFilter { all, unread, application, chat, interview, report }
+enum _NotificationFilter { all, unread, application, chat, interview, report, jobAlert }
 
 class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
@@ -59,6 +59,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       _NotificationFilter.chat => _byCategory('CHAT'),
       _NotificationFilter.interview => _byCategory('INTERVIEW'),
       _NotificationFilter.report => _byCategory('REPORT'),
+      _NotificationFilter.jobAlert => _byCategory('JOB_ALERT'),
     };
   }
 
@@ -181,6 +182,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           }
         } else if (item.resourceType == 'REPORT' && role == UserRole.admin) {
           await context.push('/admin/reports/$encodedId');
+        } else if (item.resourceType == 'JOB' && role == UserRole.candidate) {
+          await context.push('/candidate/jobs/$encodedId');
         }
       }
     } catch (error) {
@@ -298,6 +301,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               _filterChip(_NotificationFilter.chat, 'Tin nhắn'),
               _filterChip(_NotificationFilter.interview, 'Phỏng vấn'),
               _filterChip(_NotificationFilter.report, 'Báo cáo'),
+              _filterChip(_NotificationFilter.jobAlert, 'Việc làm'),
             ],
           ),
         ),
@@ -487,6 +491,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     'CHAT' => 'Tin nhắn',
     'INTERVIEW' => 'Lịch phỏng vấn',
     'REPORT' => 'Báo cáo',
+    'JOB_ALERT' => 'Gợi ý việc làm',
     _ => value,
   };
 
@@ -495,6 +500,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     'CHAT' => Icons.chat_bubble_outline,
     'INTERVIEW' => Icons.event_outlined,
     'REPORT' => Icons.flag_outlined,
+    'JOB_ALERT' => Icons.work_outline,
     _ => Icons.notifications_outlined,
   };
 }

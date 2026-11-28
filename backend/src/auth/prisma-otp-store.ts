@@ -22,6 +22,23 @@ async function lock(tx: Prisma.TransactionClient, scopes: string[]): Promise<voi
 export class PrismaOtpChallengeStore implements OtpChallengeStore {
   constructor(private readonly prisma: PrismaClient) {}
 
+  async checkIpRateLimit(input: {
+    ipHash: string;
+    purpose?: OtpPurpose;
+    now: Date;
+    maxRequestsPerIp: number;
+    ipWindowSeconds: number;
+  }): Promise<void> {
+    const purpose = input.purpose ?? DEFAULT_PURPOSE;
+    const ipWindowStart = new Date(input.now.getTime() - input.ipWindowSeconds * 1000);
+    const ipRequestCount = await this.prisma.otpChallenge.count({
+      where: { ipHash: input.ipHash, purpose, issuedAt: { gte: ipWindowStart } },
+    });
+    if (ipRequestCount >= input.maxRequestsPerIp) {
+      throw new HttpError(429, 'RATE_LIMITED', 'Too many requests. Try again later.');
+    }
+  }
+
   async issue(challenge: OtpChallengeIssue): Promise<void> {
     const purpose = challenge.purpose ?? DEFAULT_PURPOSE;
     await this.prisma.$transaction(async (tx) => {

@@ -3,7 +3,7 @@ import { Server as SocketIOServer, type Socket } from 'socket.io';
 import { z } from 'zod';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { FirebaseTokenVerifier } from '../auth/types.js';
-import { authorizeConversationRead } from './router.js';
+import { authorizeConversationRead, type ChatMessageView } from './router.js';
 
 const ChatAuthorizeInput = z.object({ conversationId: z.uuid() }).strict();
 
@@ -109,4 +109,55 @@ export function createChatSocketServer(httpServer: HttpServer, options: ChatSock
 
 export function disconnectUserSockets(io: SocketIOServer, userId: string): void {
   io.in(userSocketRoom(userId)).disconnectSockets(true);
+}
+
+export function createChatRealtimePublisher(options: {
+  prisma: PrismaClient | undefined;
+  getSocketServer: () => SocketIOServer | undefined;
+}) {
+  async function findActiveUserIds(userIds: string[]): Promise<Set<string>> {
+    if (!options.prisma || userIds.length === 0) return new Set();
+    const uniqueIds = [...new Set(userIds)];
+    const users = await options.prisma.user.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, status: true },
+    });
+    return new Set(users.filter((user) => user.status === 'ACTIVE').map((user) => user.id));
+  }
+
+  async function emitToActiveParticipants(
+    event: 'chat:message' | 'chat:message_updated',
+    message: ChatMessageView,
+    recipientUserId: string,
+  ): Promise<void> {
+    const socketServer = options.getSocketServer();
+    if (!socketServer || !options.prisma) return;
+    const targetIds = recipientUserId === message.senderUserId
+      ? [recipientUserId]
+      : [recipientUserId, message.senderUserId];
+    const activeUserIds = await findActiveUserIds(targetIds);
+    for (const targetId of targetIds) {
+      if (activeUserIds.has(targetId)) {
+        socketServer.to(userSocketRoom(targetId)).emit(event, message);
+      }
+    }
+  }
+
+  return {
+    publishMessage: (_conversationId: string, message: ChatMessageView, recipientUserId: string) =>
+      emitToActiveParticipants('chat:message', message, recipientUserId),
+    publishMessageUpdate: (_conversationId: string, message: ChatMessageView, recipientUserId: string) =>
+      emitToActiveParticipants('chat:message_updated', message, recipientUserId),
+    async publishReadReceipt(
+      receipt: { conversationId: string; readerUserId: string; lastReadMessageId: string; lastReadAt: Date },
+      recipientUserId: string,
+    ): Promise<void> {
+      const socketServer = options.getSocketServer();
+      if (!socketServer || !options.prisma) return;
+      const activeUserIds = await findActiveUserIds([recipientUserId]);
+      if (activeUserIds.has(recipientUserId)) {
+        socketServer.to(userSocketRoom(recipientUserId)).emit('chat:read', receipt);
+      }
+    },
+  };
 }
